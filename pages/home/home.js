@@ -134,22 +134,27 @@ Page({
   async loadTasks() {
     const now = new Date()
     const items = []
-    const overText = (dl) => dl && dl < now ? '（已过截止，可逾期补交）' : ''
+    // 2026-12-02 修复：此前只看「已过截止」就显示「可逾期补交」，作业本身 allowLate=false 时
+    // 会误导学生（点了提交被后端拒）。已过截止仅在作业允许逾期时才显示补交文案。
+    const overText = (dl, allowLate) => dl && dl < now ? (allowLate ? '（已过截止，可逾期补交）' : '（已过截止）') : ''
     try {
       const data = await api.homework.list({ page: 1, pageSize: 200 })
       ;(((data && data.list) || [])).forEach((it) => {
         const dl = parseTime(it.deadline)
-        // 收录：未截止的；或已过截止但允许逾期提交的（已完成/已批阅的除外）
+        // 口径 B（2026-12-02 用户确认）：「我的任务」收录规则——
+        // ① archived（已结束）不收录；② 已过截止且未开启可逾期补交的不收录（列出来只会误导，
+        //    点进去也不能交）；③ 未过截止的、或已过截止但教师开启补交的才收录。
         if (!dl) return
-        const allowLate = dl >= now || it.allowLate === true
-        if (!allowLate) return
+        if (it.status === 'archived') return
+        const overdue = dl < now
+        if (overdue && it.allowLate !== true) return
         // myStatus 值域（McStatus）：finished=已完成(成绩有效) / returned=已退回 /
         // appealing=申诉中 / submitted·queued·grading·manual=批改中(已提交) / 空=待提交
         const st = it.myStatus != null ? String(it.myStatus).toLowerCase() : ''
         // 2026-11-24 收敛回原型方案：首页待办只收"需要学生处理"的——未提交/草稿/已退回；
         // 已提交、批改中、申诉中、已完成的不再占首页（去作业页查看），解决列表过长问题
         if (st && st !== 'draft' && st !== 'returned') return
-        const status = st === 'draft' ? '草稿' : st === 'returned' ? '已退回' : '待提交'
+        const status = st === 'draft' ? '草稿' : st === 'returned' ? '已退回' : '未提交'
         const badge = st === 'returned' ? 'badge-error' : 'badge-warning'
         items.push({
           id: 'hw-' + it.assignmentId,
@@ -160,7 +165,7 @@ Page({
           // 排序辅助：截止时间戳、是否已过截止
           _dl: dl.getTime(),
           _overdue: dl < now,
-          deadline: '截止 ' + String(it.deadline || '').replace('T', ' ').slice(0, 16) + overText(dl),
+          deadline: '截止 ' + String(it.deadline || '').replace('T', ' ').slice(0, 16) + overText(dl, it.allowLate === true),
           status,
           badge,
           url: '/pages/submission/submission?id=' + it.assignmentId
@@ -174,13 +179,16 @@ Page({
       ;(Array.isArray(exps) ? exps : []).forEach((it) => {
         const dl = parseTime(it.deadline)
         if (!dl) return
-        const allowLate = dl >= now || it.allow_late === true || it.allow_late === 1
-        if (!allowLate) return
+        // 口径 B（2026-12-02 与作业同款）：任务已归档一律不收（归档覆盖补交设置）；
+        // 过截止且未开补交不收；published/closed+allow_late 过截止仍收（可补交）
+        const allowLate = it.allow_late === true || it.allow_late === 1
+        if (it.status === 'archived') return
+        if (dl < now && !allowLate) return
         // sub_status 大小写不敏感（lab 页同口径）：null=未提交 / GRADED / REVISION(RETURNED)=已退回 / SUBMITTED
         const st = it.sub_status != null ? String(it.sub_status).toUpperCase() : null
         // 2026-11-24 同作业口径：只收未提交/已退回
         if (st && st !== 'REVISION' && st !== 'RETURNED') return
-        const status = (st === 'REVISION' || st === 'RETURNED') ? '已退回' : '待提交'
+        const status = (st === 'REVISION' || st === 'RETURNED') ? '已退回' : '未提交'
         const badge = status === '已退回' ? 'badge-error' : 'badge-warning'
         items.push({
           id: 'exp-' + it.task_id,
@@ -190,7 +198,7 @@ Page({
           publish: parseTime(it.published_at),
           // 排序辅助：截止时间戳、是否已过截止
           _overdue: dl < now,
-          deadline: '截止 ' + String(it.deadline || '').replace('T', ' ').slice(0, 16) + overText(dl),
+          deadline: '截止 ' + String(it.deadline || '').replace('T', ' ').slice(0, 16) + overText(dl, it.allow_late === true || it.allow_late === 1),
           status,
           badge,
           url: '/pages/experiment-detail/experiment-detail?taskId=' + it.task_id

@@ -72,14 +72,28 @@ function mapDetail(t) {
     meta = '提交于 ' + fmtFull(t.submit_time)
     canSubmit = true
   } else if (sub == null) {
-    statusText = '待提交'
+    statusText = '未提交'
     badge = 'badge-warning'
     meta = '截止 ' + fmtFull(t.deadline)
-    canSubmit = true  // 待提交：在线填写报告表单
+    canSubmit = true  // 未提交：在线填写报告表单
   } else {
     statusText = '已提交 · 待批阅'
     badge = 'badge-info'
     meta = '提交于 ' + fmtFull(t.submit_time)
+  }
+
+  // 与作业同口径（2026-12-02 用户确认）：任务已归档 →「已结束」不可交（覆盖补交设置，退回态也不可重交）；
+  // closed 未开补交 → 学生视角等效已结束；published/closed+allow_late 过截止未提交 → 提示可逾期补交
+  const allowLate = t.allow_late === true || t.allow_late === 1
+  const dl = t.deadline ? new Date(String(t.deadline).replace(/-/g, '/').replace('T', ' ')).getTime() : null
+  const overdue = dl != null && !isNaN(dl) && dl < Date.now()
+  if (t.status === 'archived' || (t.status === 'closed' && !allowLate)) {
+    statusText = '已结束'
+    badge = 'badge-error'
+    canSubmit = false
+    if (sub == null) meta = '截止 ' + fmtFull(t.deadline)
+  } else if (overdue && allowLate && (sub == null || sub === 'REVISION' || sub === 'RETURNED')) {
+    meta += ' · 可逾期补交'
   }
 
   // 评分标准：{"items":[{item,maxScore,keyPoints}]}

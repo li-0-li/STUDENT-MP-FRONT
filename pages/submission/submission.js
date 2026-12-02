@@ -6,12 +6,15 @@
 // 教师退回（returned）的作业可直接再次提交（后端按多版本处理，无需走退回重交接口）。
 // 题目作答明细 / AI 初判分 / 教师评语后端暂未提供，对应区块仅在数据存在时展示。
 const api = require('../../utils/api')
+// FILE_BASE_URL 不含 /api（config.js），上传代理路径需自带 /api/v1 前缀（实验详情页同款链路）
+const { FILE_BASE_URL } = require('../../utils/config')
+const auth = require('../../utils/auth')
 
 /** myStatus → 展示状态 */
 function mapStatus(it) {
   const ms = it.myStatus
   if (ms == null || ms === 'draft') {
-    return { statusText: '待提交', badge: 'badge-warning', editable: true, isGraded: false, score: '' }
+    return { statusText: '未提交', badge: 'badge-warning', editable: true, isGraded: false, score: '' }
   }
   if (ms === 'returned') {
     return { statusText: '已退回 · 可重交', badge: 'badge-warning', editable: true, isGraded: false, score: '' }
@@ -50,6 +53,8 @@ Page({
     hw: null,        // 当前作业详情
     editable: false, // 是否可提交（待提交 / 退回状态）
     answer: '',      // 兜底文本作答（作业无题目时使用）
+    attachmentUrl: '',  // 已上传附件的 MinIO URL（随提交作为 attachment 上交）
+    attachmentName: '', // 已上传附件的展示文件名
     eq: [],          // 待提交态的题目列表（含作答状态）
     answered: 0,     // 已作答题数
     loading: true
@@ -81,6 +86,20 @@ Page({
         return
       }
       const st = mapStatus(it)
+      // 口径 B（2026-12-02 用户确认）：非 published 状态按三档处理——
+      // ① closed + 教师开启可逾期补交 → 保持可编辑，显示补交标识；② closed 未开启 → 已截止不能交；
+      // ③ archived → 已结束不能交（教师归档是主动封卷，覆盖发布时的 allowLate）。
+      if (st.editable && it.status && it.status !== 'published') {
+        const closedLateOk = it.status === 'closed' && it.allowLate === true
+        if (it.status === 'archived') {
+          st = { statusText: '已结束', badge: 'badge-error', editable: false, isGraded: false, score: '', viewOnly: true }
+        } else if (!closedLateOk) {
+          // closed 未开补交：学生视角与已归档等效（过截止不可逆），统一标「已结束」（2026-12-02 用户确认）
+          st = { statusText: '已结束', badge: 'badge-error', editable: false, isGraded: false, score: '', viewOnly: true }
+        } else {
+          st.statusText = (st.statusText === '已退回 · 可重交' ? st.statusText : '未提交') + '（已过截止，可逾期补交）'
+        }
+      }
       this.item = it
       // 表 3-5 列表已返回 mySubmissionId：已提交过的作业可直接用于表 3-7 申诉
       this.submissionId = it.mySubmissionId != null ? it.mySubmissionId : null
@@ -108,6 +127,9 @@ Page({
       } else if (this.submissionId != null) {
         // 已提交过：拉取提交详情（逐题作答 / 答案 / 对错 / 评语）
         this.loadDetail()
+      } else if (st.viewOnly) {
+        // 已结束/已截止且未提交（2026-12-02 用户确认）：只读浏览题面，无作答
+        this.loadReadOnlyPaper()
       }
     } catch (e) {
       // request 层已 toast
@@ -144,6 +166,28 @@ Page({
     }
   },
 
+  /** GET /api/v1/assignments/{id}/questions：已结束/已截止且未提交 → 只读题面（复用只读态 hw.questions 渲染，无作答/无答案/无成绩） */
+  async loadReadOnlyPaper() {
+    try {
+      const qs = (await api.homework.questions(this.assignmentId)) || []
+      const questions = qs.map((q, i) => ({
+        q: (i + 1) + '. [' + (q.typeText || '题目') + '] ' + (q.content || ''),
+        options: (q.options || []).map((o) => (o.key != null ? o.key + '. ' : '') + (o.text || o)),
+        myAnswer: '未作答',
+        standardAnswer: '',
+        correct: null,   // null=不显示对错徽章
+        gotScore: '',
+        maxScore: q.maxScore != null ? q.maxScore : '',
+        analysis: ''
+      }))
+      this.setData({
+        hw: Object.assign({}, this.data.hw, { questions: questions.length ? questions : '' })
+      })
+    } catch (e) {
+      // 题面拉取失败不阻塞页面（状态条仍可用）
+    }
+  },
+
   /** GET /api/v1/assignments/{id}/questions：填充待提交态的题目与选项 */
   async loadPaper() {
     try {
@@ -161,7 +205,10 @@ Page({
           content: q.content || '',
           options: options,
           maxScore: q.maxScore != null ? q.maxScore : '',
-          ans: ''     // 单选/判断 = 选项 key；多选 = key 数组；其余 = 文本
+          ans: '',    // 单选/判断 = 选项 key；多选 = key 数组；其余 = 文本
+          // 题目级附件（2026-12-02）：每个有输入框的题目都可挂附件，随该题提交
+          attachment: '',
+          attachmentName: ''
         }
       })
       this.setData({ eq })
@@ -218,9 +265,105 @@ Page({
     this.setData({ answer: e.detail.value })
   },
 
-  /** 上传附件 —— 后端暂无作业附件上传接口（表 3-6 仅接收 attachment 路径字符串） */
+  /** 上传附件（2026-12-02 实现）：选择文件 → POST /api/v1/files/upload（MinIO）→ 暂存 URL，
+   *  随提交一起作为 attachment 传后端（表 3-6 早已支持 attachment 入库，此前前端未接）。
+   *  401 与 request.js 同口径：清登录态跳登录；业务失败透出后端真实原因（实验页同款）。 */
   uploadAttachment() {
-    wx.showToast({ title: '附件上传暂未开放', icon: 'none' })
+    const hw = this.data.hw
+    if (hw && hw.myStatus != null && hw.myStatus !== 'draft' && hw.myStatus !== 'returned') return
+    wx.chooseMessageFile({
+      count: 1,
+      type: 'file',
+      success: (res) => {
+        const f = res.tempFiles && res.tempFiles[0]
+        if (!f) return
+        wx.showModal({
+          title: '上传作业附件',
+          content: '确定上传附件「' + f.name + '」？（提交作业时一并上交）',
+          success: (r) => {
+            if (!r.confirm) return
+            wx.showLoading({ title: '上传中', mask: true })
+            this._uploadFile(f).then((url) => {
+              wx.hideLoading()
+              this.setData({ attachmentUrl: url, attachmentName: f.name })
+              wx.showToast({ title: '附件已就绪', icon: 'success' })
+            }).catch((msg) => {
+              wx.hideLoading()
+              if (msg !== null) wx.showToast({ title: msg, icon: 'none' })
+            })
+          }
+        })
+      }
+    })
+  },
+
+  /** 题目级附件（2026-12-02）：每个有输入框的题目都可挂附件，随该题作答一起提交。
+   *  上传链路与作业级附件完全同款（MinIO /files/upload）。 */
+  uploadQuestionAttachment(e) {
+    const idx = e.currentTarget.dataset.index
+    wx.chooseMessageFile({
+      count: 1,
+      type: 'file',
+      success: (res) => {
+        const f = res.tempFiles && res.tempFiles[0]
+        if (!f) return
+        wx.showLoading({ title: '上传中', mask: true })
+        this._uploadFile(f).then((url) => {
+          wx.hideLoading()
+          const patch = {}
+          patch['eq[' + idx + '].attachment'] = url
+          patch['eq[' + idx + '].attachmentName'] = f.name
+          this.setData(patch)
+          wx.showToast({ title: '附件已就绪', icon: 'success' })
+        }).catch((msg) => {
+          wx.hideLoading()
+          if (msg !== null) wx.showToast({ title: msg, icon: 'none' })
+        })
+      }
+    })
+  },
+
+  /** 移除题目级附件 */
+  removeQuestionAttachment(e) {
+    const idx = e.currentTarget.dataset.index
+    const patch = {}
+    patch['eq[' + idx + '].attachment'] = ''
+    patch['eq[' + idx + '].attachmentName'] = ''
+    this.setData(patch)
+  },
+
+  /** wx.uploadFile → POST /api/v1/files/upload，成功 resolve 文件 URL。
+   *  reject(msg) 时 msg=null 表示已跳登录页（不再重复 toast），其余为错误文案。 */
+  _uploadFile(f) {
+    return new Promise((resolve, reject) => {
+      wx.uploadFile({
+        url: FILE_BASE_URL + '/api/v1/files/upload',
+        filePath: f.path,
+        name: 'file',
+        header: { Authorization: 'Bearer ' + auth.getToken(), clientType: 'mp_student' },
+        success: (up) => {
+          let body = null
+          try { body = JSON.parse(up.data) } catch (e) { /* 非 JSON 响应按失败处理 */ }
+          if (body && (body.code === 0 || body.code === 200) && body.data && body.data.url) {
+            resolve(body.data.url)
+            return
+          }
+          if (body && body.code === 401 && auth.getToken()) {
+            auth.clear()
+            wx.reLaunch({ url: '/pages/login/login' })
+            reject(null)
+            return
+          }
+          reject((body && body.message) || '附件上传失败，请重试')
+        },
+        fail: () => reject('附件上传失败，请检查网络')
+      })
+    })
+  },
+
+  /** 移除已上传的作业级附件（提交前反悔用） */
+  removeAttachment() {
+    this.setData({ attachmentUrl: '', attachmentName: '' })
   },
 
   /** 暂存草稿 —— 后端暂无草稿接口 */
@@ -234,6 +377,9 @@ Page({
   submit() {
     const hw = this.data.hw
     const eq = this.data.eq || []
+    // 2026-12-02 修复：此前漏了这行声明，submit 引用 attachmentUrl 直接 ReferenceError，
+    // 被 success 回调的 catch 静默吞掉 → 点「确定」后 loading 消失、无任何提示（用户报「无反馈」）
+    const attachmentUrl = this.data.attachmentUrl || ''
     let answers
     if (eq.length) {
       const missing = eq.findIndex((q) => {
@@ -244,10 +390,19 @@ Page({
         wx.showToast({ title: '第 ' + (missing + 1) + ' 题未作答', icon: 'none' })
         return
       }
-      answers = eq.map((q) => ({ questionId: q.questionId, answer: q.ans }))
+      // 每题附件随作答一起提交（attachment 为空时字段省略，后端 JSON 兼容）
+      answers = eq.map((q) => ({
+        questionId: q.questionId,
+        answer: q.ans,
+        attachment: q.attachment || undefined
+      }))
     } else {
       const answer = (this.data.answer || '').trim()
-      if (!answer) { wx.showToast({ title: '请输入作答内容', icon: 'none' }); return }
+      // 无题目作业：文本与附件二选一即可（与后端「作答内容与附件不能同时为空」同口径）
+      if (!answer && !attachmentUrl) {
+        wx.showToast({ title: '请输入作答内容或上传附件', icon: 'none' })
+        return
+      }
       answers = [{ answer: answer }]
     }
     wx.showModal({
@@ -260,6 +415,8 @@ Page({
           const result = await api.homework.submit(this.assignmentId, {
             // 表 3-6：answers 为 [{questionId, answer}] 数组（此前误传 JSON 字符串）
             answers: answers,
+            // 2026-12-02：附件随提交上交（uploadAttachment 已传 MinIO，此处只传 URL）
+            attachment: attachmentUrl || undefined,
             startTime: this.startTime
           })
           wx.hideLoading()

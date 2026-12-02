@@ -101,6 +101,8 @@ Page({
           initial: name.slice(0, 1),
           studentNo: m.studentNo || '',
           className: m.className || '',
+          collegeName: m.collegeName || '', // 2026-12-02 资料卡升级：members 出参新增
+          majorName: m.majorName || '',
           phone: m.phone || '',
           isOwner: m.memberRole === 'owner',
           isMe: meId != null && m.userId === meId,
@@ -130,6 +132,27 @@ Page({
 
   hideProfile() {
     this.setData({ profile: null })
+  }
+  ,
+  // 资料卡「发信息」（2026-12-02）：directKey 幂等创建/复用私聊 → 关卡 → 回 messages 页打开聊天。
+  // 跳转走 contacts 页同款 backAndOpen 模式（navigateBack 后调 openChatAfterLoad，保持返回栈）。
+  // 同两人已有私聊时后端复用不重复建（MessageServiceImpl directKey）。
+  async startDirectChat() {
+    const p = this.data.profile
+    if (!p || !p.userId || p.isMe) return
+    try {
+      const conv = await api.message.create({ convType: 'direct', targetUserId: p.userId })
+      this.setData({ profile: null })
+      const that = this
+      const cid = conv && conv.conversationId
+      wx.navigateBack({
+        complete: function () {
+          const pages = getCurrentPages()
+          const page = pages[pages.length - 1]
+          if (cid && page && page.openChatAfterLoad) page.openChatAfterLoad(cid, p.name)
+        }
+      })
+    } catch (e) { /* request 层已 toast */ }
   }
   ,
   // 头像加载失败兜底（2026-11-16）：binderror 切默认头像

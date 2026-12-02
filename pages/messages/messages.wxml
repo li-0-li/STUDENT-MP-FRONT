@@ -128,6 +128,7 @@
 
     <!-- 输入栏：+ 号（发图片/文件）+ 文本输入 + 发送 -->
     <!-- 发送者资料卡（2026-11-12）：点头像弹出，点遮罩关闭 -->
+    <!-- 2026-12-02 升级：补学院/专业两行 + 「发信息」按钮（对自己隐藏；directKey 幂等创建私聊并打开） -->
     <view wx:if="{{senderProfile}}" class="mem-mask" bindtap="hideSenderProfile">
       <view class="mem-card" catchtap="">
         <image wx:if="{{senderProfile.avatarShow && !senderProfile.avFail}}" class="mem-card-av" src="{{senderProfile.avatarUrl}}" mode="aspectFill"
@@ -135,9 +136,12 @@
         <view wx:else class="mem-card-av mem-card-av-txt">{{senderProfile.initial}}</view>
         <view class="mem-card-name">{{senderProfile.name}}</view>
         <view class="small muted mt4" wx:if="{{senderProfile.studentNo}}">学号 {{senderProfile.studentNo}}</view>
+        <view class="small muted mt4" wx:if="{{senderProfile.collegeName}}">学院 {{senderProfile.collegeName}}</view>
+        <view class="small muted mt4" wx:if="{{senderProfile.majorName}}">专业 {{senderProfile.majorName}}</view>
         <view class="small muted mt4" wx:if="{{senderProfile.className}}">班级 {{senderProfile.className}}</view>
         <view class="small muted mt4" wx:if="{{senderProfile.phone}}">手机号 {{senderProfile.phone}}</view>
         <view class="small muted mt4" wx:if="{{chat.type !== 'direct'}}">角色：{{senderProfile.isOwner ? '群主' : '成员'}}</view>
+        <view wx:if="{{!senderProfile.isSelf}}" class="btn btn-primary btn-sm" style="margin-top:16rpx" catchtap="startDirectChat">发信息</view>
       </view>
     </view>
 

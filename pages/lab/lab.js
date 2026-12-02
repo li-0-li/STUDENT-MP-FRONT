@@ -19,7 +19,7 @@ function mapTask(t) {
   let statusText, badge, meta
 
   if (sub == null) {
-    statusText = '待提交'
+    statusText = '未提交'
     badge = 'badge-warning'
     meta = '截止 ' + fmtShort(t.deadline)
   } else if (sub === 'GRADED') {
@@ -34,6 +34,15 @@ function mapTask(t) {
     statusText = '已提交 · 待批阅'
     badge = 'badge-info'
     meta = '提交于 ' + fmtShort(t.submit_time)
+  }
+
+  // 与作业同口径（2026-12-02 用户确认）：任务已归档 →「已结束」不可交（覆盖补交设置）；
+  // closed 未开补交 → 学生视角等效已结束
+  const allowLate = t.allow_late === true || t.allow_late === 1
+  if (t.status === 'archived' || (t.status === 'closed' && !allowLate)) {
+    statusText = '已结束'
+    badge = 'badge-error'
+    if (sub == null) meta = '截止 ' + fmtShort(t.deadline)
   }
 
   // AI 查重率（相似来源明细后端暂未提供，仅展示总查重率）

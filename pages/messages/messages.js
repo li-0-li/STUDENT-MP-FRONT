@@ -619,6 +619,8 @@ Page({
   },
 
   // 点气泡头像 → 发送者资料卡（2026-11-12，复用成员接口；直接/群聊同款）
+  // 2026-12-02：卡升级为完整资料卡（头像/姓名/学号/学院/专业/手机号 + 发信息按钮），
+  //   学院/专业来自 members 出参新增的 majorName/collegeName（MsgMessageMapper SQL JOIN major/sys_dept）
   showSenderProfile(e) {
     const that = this
     const id = Number(e.currentTarget.dataset.id)
@@ -632,14 +634,29 @@ Page({
         userId: m.userId, name: name, initial: name.slice(0, 1),
         avatarUrl: au, avatarShow: !!au,
         studentNo: m.studentNo || '', className: m.className || '',
+        collegeName: m.collegeName || '', majorName: m.majorName || '',
         phone: m.phone || '',
-        isOwner: m.memberRole === 'owner'
+        isOwner: m.memberRole === 'owner',
+        isSelf: m.userId === that.myUserId // 自己的卡片不显示「发信息」
       } })
     }).catch(function () {})
   },
 
   hideSenderProfile() {
     this.setData({ senderProfile: null })
+  },
+
+  // 资料卡「发信息」（2026-12-02）：directKey 幂等创建/复用私聊 → 关卡 → 打开聊天。
+  // 后端 create direct 同两人只建一条会话（MessageServiceImpl directKey 复用），重复点不会重复建。
+  async startDirectChat() {
+    const sp = this.data.senderProfile
+    if (!sp || !sp.userId) return
+    if (sp.userId === this.myUserId) return // 对自己不提供发信息入口
+    try {
+      const conv = await api.message.create({ convType: 'direct', targetUserId: sp.userId })
+      this.hideSenderProfile()
+      this.openChatById(conv && conv.conversationId, sp.name)
+    } catch (e) { /* request 层已 toast */ }
   },
 
   // 视频内联播放器加载失败（2026-11-16）：URL 坏/文件缺失时给明确提示

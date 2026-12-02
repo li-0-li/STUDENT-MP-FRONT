@@ -36,10 +36,18 @@
             <text wx:if="{{opt.sel}}" class="sm-opt-check">✓</text>
           </view>
         </view>
-        <!-- 文本题（填空/简答/论述/编程） -->
-        <textarea wx:else class="input sm-textarea" value="{{item.ans}}"
-                  data-index="{{index}}" bindinput="onQInput" maxlength="2000"
-                  placeholder="请输入作答内容……（提交后由 AI 初判，教师复核）"></textarea>
+        <!-- 文本题（填空/简答/论述/编程）：输入框 + 题目级附件上传 -->
+        <block wx:else>
+          <textarea class="input sm-textarea" value="{{item.ans}}"
+                    data-index="{{index}}" bindinput="onQInput" maxlength="2000"
+                    placeholder="请输入作答内容……（提交后由 AI 初判，教师复核）"></textarea>
+          <view class="row mt8">
+            <view class="btn btn-outline btn-sm" data-index="{{index}}" bindtap="uploadQuestionAttachment">📎 本题附件</view>
+            <text wx:if="{{item.attachmentName}}" class="small muted" style="margin-left: 12rpx;">{{item.attachmentName}}</text>
+            <view wx:if="{{item.attachmentName}}" class="btn btn-sm" style="margin-left: 12rpx;"
+                  data-index="{{index}}" bindtap="removeQuestionAttachment">移除</view>
+          </view>
+        </block>
       </view>
     </block>
 
@@ -52,6 +60,8 @@
       </view>
       <view class="row mt8">
         <view class="btn btn-outline btn-sm" bindtap="uploadAttachment">📎 上传附件</view>
+        <text wx:if="{{attachmentName}}" class="small muted" style="margin-left: 12rpx;">{{attachmentName}}</text>
+        <view wx:if="{{attachmentName}}" class="btn btn-sm" style="margin-left: 12rpx;" bindtap="removeAttachment">移除</view>
       </view>
     </view>
 

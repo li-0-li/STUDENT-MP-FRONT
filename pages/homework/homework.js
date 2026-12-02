@@ -17,14 +17,14 @@ const api = require('../../utils/api')
 
 // 状态页签（2026-10-28：待提交 / 未批改 / 已批改 / 申诉）
 const STATUS_TABS = [
-  { key: 'pending', label: '待提交' },
-  { key: 'ungraded', label: '未批改' },
+  { key: 'pending', label: '未提交' },
+  { key: 'ungraded', label: '待批改' },
   { key: 'graded', label: '已批改' },
   { key: 'appeal', label: '申诉' }
 ]
 
 const EMPTY_TEXT = {
-  pending: '暂无待提交的作业和实验',
+  pending: '暂无未提交的作业和实验',
   ungraded: '暂无已提交待批改的作业和实验',
   graded: '暂无已批改的作业和实验',
   appeal: '暂无申诉中的作业'
@@ -53,15 +53,33 @@ function mapAssignment(it) {
   const ms = it.myStatus
   const weekMeta = '第 ' + (it.weekNum || '—') + ' 周 · 总分 ' + (it.totalScore || '—')
   let status, statusText, badge, meta = weekMeta, extra = '', extraWarn = false, score = ''
+  let ended = false // 是否不能提交（已结束/已截止未开补交）——供列表沉底排序；声明在函数级，避免块作用域引用错误
 
   if (ms == null || ms === 'draft' || ms === 'returned') {
     status = 'pending'
-    statusText = ms === 'returned' ? '已退回 · 请重交' : (ms === 'draft' ? '待提交（草稿）' : '待提交')
+    statusText = ms === 'returned' ? '已退回 · 请重交' : (ms === 'draft' ? '未提交（草稿）' : '未提交')
     badge = 'badge-warning'
     meta = '截止 ' + fmtShort(it.deadline)
+    // 口径 B（2026-12-02 用户确认）：archived 标「已结束」不可交；closed+开启补交可交并标识；
+    // 已逾期未开启补交的标「已截止」（2026-12-02 用户确认：不能提交的标识只保留最简文案）
     const tip = remainTip(it.deadline)
-    extra = tip.extra
-    extraWarn = tip.extraWarn
+    const overdue = tip.extra === '已截止'
+    if (it.status === 'archived') {
+      statusText = '已结束'
+      badge = 'badge-error'
+      extra = '已截止'
+      ended = true
+    } else if (overdue && it.allowLate === true) {
+      meta = '截止 ' + fmtShort(it.deadline) + ' · 可逾期补交'
+    } else if (overdue) {
+      // closed 未开补交：学生视角与已归档等效，统一标「已结束」（2026-12-02 用户确认）
+      statusText = '已结束'
+      badge = 'badge-error'
+      ended = true
+    } else {
+      extra = tip.extra
+      extraWarn = tip.extraWarn
+    }
   } else if (ms === 'appealing') {
     status = 'appeal'
     statusText = '申诉处理中'
@@ -88,20 +106,34 @@ function mapAssignment(it) {
     courseId: it.courseId || 0,
     courseName: it.courseName || '',
     status, statusText, badge, meta, extra, extraWarn, score,
+    // 排序辅助（2026-12-02：不能提交的沉底）——_ended=已结束/已截止；_dl=截止时间戳
+    _ended: ended,
+    _dl: it.deadline ? new Date(String(it.deadline).replace(/-/g, '/').replace('T', ' ')).getTime() || Infinity : Infinity,
     url: '/pages/submission/submission?id=' + it.assignmentId
   }
 }
 
-/** 实验行 → 卡片视图（sub_status 大小写不敏感，lab 页同口径） */
+/** 实验行 → 卡片视图（sub_status 大小写不敏感，lab 页同口径；2026-12-02 与作业同口径：archived/closed 无补交 = 已结束沉底） */
 function mapExperiment(t) {
   const sub = t.sub_status != null ? String(t.sub_status).toUpperCase() : null
-  let status, statusText, badge, meta, score = ''
+  let status, statusText, badge, meta = '', score = ''
+  // 与作业同口径（2026-12-02）：任务归档（archived）→「已结束」不可交，覆盖补交设置；
+  // closed 未开补交 → 学生视角等效已结束；published/closed+allow_late 过截止 → 可逾期补交
+  const dl = t.deadline ? new Date(String(t.deadline).replace(/-/g, '/').replace('T', ' ')).getTime() : Infinity
+  const overdue = dl != null && dl < Date.now()
+  const allowLate = t.allow_late === true || t.allow_late === 1
+  const closedLateOk = (t.status === 'closed' || t.status === 'published') && allowLate
 
-  if (sub == null) {
+  if (t.status === 'archived' || (t.status === 'closed' && !allowLate)) {
     status = 'pending'
-    statusText = '待提交'
-    badge = 'badge-warning'
+    statusText = '已结束'
+    badge = 'badge-error'
     meta = '截止 ' + fmtShort(t.deadline)
+  } else if (sub == null) {
+    status = 'pending'
+    statusText = '未提交'
+    badge = 'badge-warning'
+    meta = '截止 ' + fmtShort(t.deadline) + (overdue && closedLateOk ? ' · 可逾期补交' : '')
   } else if (sub === 'GRADED') {
     status = 'graded'
     statusText = t.sub_score != null ? '已批阅 ' + t.sub_score : '已批阅'
@@ -121,6 +153,7 @@ function mapExperiment(t) {
     meta = '提交于 ' + fmtShort(t.submit_time)
   }
 
+  const ended = statusText === '已结束'
   return {
     id: 'exp-' + t.task_id,
     kind: '实验',
@@ -128,6 +161,9 @@ function mapExperiment(t) {
     courseId: t.course_id || 0,
     courseName: t.course_name || '',
     status, statusText, badge, meta, extra: '', extraWarn: false, score,
+    // 排序辅助（实验无独立「已结束」态标记，借 statusText 判定）——_ended=已结束；_dl=截止时间戳
+    _ended: ended,
+    _dl: dl == null || isNaN(dl) ? Infinity : dl,
     url: '/pages/experiment-detail/experiment-detail?taskId=' + t.task_id
   }
 }
@@ -207,10 +243,17 @@ Page({
     if (!key) key = 'pending'
     if (key === this.data.current && !force && this.data.tabs.length) return
     const opt = (this.data.courseOptions || [])[this.data.courseIndex] || { id: 0 }
+    const filtered = this.all.filter(h => h.status === key && (opt.id === 0 || h.courseId === opt.id))
+    // 排序（2026-12-02 用户确认）：不能提交的（已结束/已截止）排最下面；
+    // 其余按截止时间升序——最近要交的排最前
+    filtered.sort((a, b) => {
+      if ((a._ended ? 1 : 0) !== (b._ended ? 1 : 0)) return (a._ended ? 1 : 0) - (b._ended ? 1 : 0)
+      return (a._dl || Infinity) - (b._dl || Infinity)
+    })
     this.setData({
       current: key,
       tabs: STATUS_TABS.map(t => ({ key: t.key, label: t.label, active: t.key === key })),
-      list: this.all.filter(h => h.status === key && (opt.id === 0 || h.courseId === opt.id)),
+      list: filtered,
       emptyText: EMPTY_TEXT[key] || '暂无作业'
     })
   },
