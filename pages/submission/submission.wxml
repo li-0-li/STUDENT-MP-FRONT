@@ -9,8 +9,9 @@
         <view class="sm-title">{{hw.title}}</view>
         <view class="small muted mt4">{{hw.course}}</view>
       </view>
-      <view class="badge {{hw.badge}}">{{hw.statusText}}</view>
     </view>
+    <!-- 统一状态标识（2026-12-03 三页同构）：标题下一行、detail-status 容器约束位置与防溢出 -->
+    <view class="detail-status"><view class="badge {{hw.badge}}">{{hw.statusText}}</view></view>
     <!-- 有成绩展示成绩，否则展示截止信息 -->
     <view wx:if="{{hw.score}}" class="small muted mt8">我的成绩：<text class="sm-score">{{hw.score}}</text> 分</view>
     <view wx:else class="small muted mt8">截止：{{hw.deadline}} · 总分 {{hw.totalScore || '—'}}</view>

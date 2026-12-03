@@ -9,30 +9,29 @@ const api = require('../../utils/api')
 // FILE_BASE_URL 不含 /api（config.js），上传代理路径需自带 /api/v1 前缀（实验详情页同款链路）
 const { FILE_BASE_URL } = require('../../utils/config')
 const auth = require('../../utils/auth')
+const statusBadge = require('../../utils/statusBadge')
 
-/** myStatus → 展示状态 */
+/** myStatus → 展示状态（2026-12-03 标识统一：文案/色值收敛到 utils/statusBadge，页内只保留 editable 等业务位） */
 function mapStatus(it) {
   const ms = it.myStatus
   if (ms == null || ms === 'draft') {
-    return { statusText: '未提交', badge: 'badge-warning', editable: true, isGraded: false, score: '' }
+    const st = statusBadge.of(null)
+    return { ...st, editable: true, isGraded: false, score: '' }
   }
   if (ms === 'returned') {
-    return { statusText: '已退回 · 可重交', badge: 'badge-warning', editable: true, isGraded: false, score: '' }
+    return { ...statusBadge.of('returned'), editable: true, isGraded: false, score: '' }
   }
   if (ms === 'appealing') {
     // 申诉是对成绩的异议：沿用已批改的分数展示（详情接口同样返回上轮批改结果）
     const score = it.myScore != null ? String(it.myScore) : ''
-    return { statusText: '申诉处理中', badge: 'badge-error', editable: false, isGraded: true, score }
+    return { ...statusBadge.of('appealing'), editable: false, isGraded: true, score }
   }
   if (ms === 'graded' || ms === 'finished') {
     const score = it.myScore != null ? String(it.myScore) : ''
-    return {
-      statusText: it.myScore != null ? '已批改 · ' + it.myScore : '已批改',
-      badge: 'badge-success', editable: false, isGraded: true, score
-    }
+    return { ...statusBadge.of('graded', it.myScore), editable: false, isGraded: true, score }
   }
   // submitted / queued / grading / manual
-  return { statusText: '已提交 · 批改中', badge: 'badge-info', editable: false, isGraded: false, score: '' }
+  return { ...statusBadge.of('submitted'), editable: false, isGraded: false, score: '' }
 }
 
 /** 截止时间 → 「YYYY-MM-DD HH:mm」 */
@@ -92,12 +91,12 @@ Page({
       if (st.editable && it.status && it.status !== 'published') {
         const closedLateOk = it.status === 'closed' && it.allowLate === true
         if (it.status === 'archived') {
-          st = { statusText: '已结束', badge: 'badge-error', editable: false, isGraded: false, score: '', viewOnly: true }
+          st = { ...statusBadge.of('ended'), editable: false, isGraded: false, score: '', viewOnly: true }
         } else if (!closedLateOk) {
           // closed 未开补交：学生视角与已归档等效（过截止不可逆），统一标「已结束」（2026-12-02 用户确认）
-          st = { statusText: '已结束', badge: 'badge-error', editable: false, isGraded: false, score: '', viewOnly: true }
+          st = { ...statusBadge.of('ended'), editable: false, isGraded: false, score: '', viewOnly: true }
         } else {
-          st.statusText = (st.statusText === '已退回 · 可重交' ? st.statusText : '未提交') + '（已过截止，可逾期补交）'
+          st.statusText = (st.statusText === '已退回 · 请重交' ? st.statusText : '未提交') + '（已过截止，可逾期补交）'
         }
       }
       this.item = it

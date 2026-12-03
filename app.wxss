@@ -81,6 +81,9 @@ page {
 .badge-warning { background: #fef3c7; color: var(--warning); }
 .badge-error   { background: #fee2e2; color: var(--error); }
 .badge-neutral { background: var(--bg-soft); color: var(--ink-500); }
+/* 详情页统一状态标识容器（2026-12-03 三页统一）：标题下一行、左对齐；badge 长文案窄屏防破版 */
+.detail-status { margin-top: 8rpx; line-height: 1.4; }
+.badge { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
 /* 表单 */
 .field { display: flex; flex-direction: column; gap: 8rpx; margin-bottom: 16rpx; }

@@ -14,6 +14,7 @@
 // 说明：后端 status 筛选仅支持单值，而页签需覆盖多个 myStatus 值，
 //   故作业一次拉全量（pageSize=100 上限）后前端分组；实验列表本就全量（上限 100）。
 const api = require('../../utils/api')
+const statusBadge = require('../../utils/statusBadge')
 
 // 状态页签（2026-10-28：待提交 / 未批改 / 已批改 / 申诉）
 const STATUS_TABS = [
@@ -57,24 +58,26 @@ function mapAssignment(it) {
 
   if (ms == null || ms === 'draft' || ms === 'returned') {
     status = 'pending'
-    statusText = ms === 'returned' ? '已退回 · 请重交' : (ms === 'draft' ? '未提交（草稿）' : '未提交')
-    badge = 'badge-warning'
+    // 2026-12-03 标识统一：文案/色值收敛到 utils/statusBadge（草稿细分不再单独展示，详情页可查）
+    const st = statusBadge.of(ms === 'returned' ? 'returned' : null)
+    statusText = st.statusText
+    badge = st.badge
     meta = '截止 ' + fmtShort(it.deadline)
     // 口径 B（2026-12-02 用户确认）：archived 标「已结束」不可交；closed+开启补交可交并标识；
     // 已逾期未开启补交的标「已截止」（2026-12-02 用户确认：不能提交的标识只保留最简文案）
     const tip = remainTip(it.deadline)
     const overdue = tip.extra === '已截止'
     if (it.status === 'archived') {
-      statusText = '已结束'
-      badge = 'badge-error'
+      statusText = statusBadge.of('ended').statusText
+      badge = statusBadge.of('ended').badge
       extra = '已截止'
       ended = true
     } else if (overdue && it.allowLate === true) {
       meta = '截止 ' + fmtShort(it.deadline) + ' · 可逾期补交'
     } else if (overdue) {
       // closed 未开补交：学生视角与已归档等效，统一标「已结束」（2026-12-02 用户确认）
-      statusText = '已结束'
-      badge = 'badge-error'
+      statusText = statusBadge.of('ended').statusText
+      badge = statusBadge.of('ended').badge
       ended = true
     } else {
       extra = tip.extra
@@ -82,20 +85,20 @@ function mapAssignment(it) {
     }
   } else if (ms === 'appealing') {
     status = 'appeal'
-    statusText = '申诉处理中'
-    badge = 'badge-error'
+    statusText = statusBadge.of('appealing').statusText
+    badge = statusBadge.of('appealing').badge
     extra = '教师将在 2 个工作日内复核'
   } else if (ms === 'graded' || ms === 'finished') {
     status = 'graded'
-    statusText = it.myScore != null ? '已批改 ' + it.myScore : '已批改'
-    badge = 'badge-success'
+    statusText = statusBadge.of('graded', it.myScore).statusText
+    badge = statusBadge.of('graded', it.myScore).badge
     score = it.myScore != null ? String(it.myScore) : ''
     extra = it.isLate ? '逾期提交' : ''
   } else {
     // submitted / queued / grading / manual：已提交等待批改 →「未批改」页签
     status = 'ungraded'
-    statusText = '已提交 · 批改中'
-    badge = 'badge-info'
+    statusText = statusBadge.of('submitted').statusText
+    badge = statusBadge.of('submitted').badge
     meta = '截止 ' + fmtShort(it.deadline)
   }
 
@@ -124,36 +127,38 @@ function mapExperiment(t) {
   const allowLate = t.allow_late === true || t.allow_late === 1
   const closedLateOk = (t.status === 'closed' || t.status === 'published') && allowLate
 
-  if (t.status === 'archived' || (t.status === 'closed' && !allowLate)) {
+  if (t.status === 'archived' || (t.status === 'closed' && !allowLate)
+      // 2026-12-03 口径B对齐（与详情页/后端 submit 同口径）：published+过截止+未开补交 → 已结束（仅未提交/退回态收）
+      || (overdue && !allowLate && (sub == null || sub === 'REVISION' || sub === 'RETURNED'))) {
     status = 'pending'
-    statusText = '已结束'
-    badge = 'badge-error'
+    statusText = statusBadge.of('ended').statusText
+    badge = statusBadge.of('ended').badge
     meta = '截止 ' + fmtShort(t.deadline)
   } else if (sub == null) {
     status = 'pending'
-    statusText = '未提交'
-    badge = 'badge-warning'
+    statusText = statusBadge.of(null).statusText
+    badge = statusBadge.of(null).badge
     meta = '截止 ' + fmtShort(t.deadline) + (overdue && closedLateOk ? ' · 可逾期补交' : '')
   } else if (sub === 'GRADED') {
     status = 'graded'
-    statusText = t.sub_score != null ? '已批阅 ' + t.sub_score : '已批阅'
-    badge = 'badge-success'
+    statusText = statusBadge.of('graded', t.sub_score).statusText
+    badge = statusBadge.of('graded', t.sub_score).badge
     score = t.sub_score != null ? String(t.sub_score) : ''
     meta = '提交于 ' + fmtShort(t.submit_time)
   } else if (sub === 'REVISION' || sub === 'RETURNED') {
     status = 'pending'
-    statusText = '已退回 · 请重交'
-    badge = 'badge-error'
+    statusText = statusBadge.of('returned').statusText
+    badge = statusBadge.of('returned').badge
     meta = '提交于 ' + fmtShort(t.submit_time)
   } else {
     // submitted：已提交待教师批阅 →「未批改」页签
     status = 'ungraded'
-    statusText = '已提交 · 待批阅'
-    badge = 'badge-info'
+    statusText = statusBadge.of('submitted').statusText
+    badge = statusBadge.of('submitted').badge
     meta = '提交于 ' + fmtShort(t.submit_time)
   }
 
-  const ended = statusText === '已结束'
+  const ended = statusText === statusBadge.of('ended').statusText
   return {
     id: 'exp-' + t.task_id,
     kind: '实验',

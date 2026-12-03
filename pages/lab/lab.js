@@ -37,12 +37,18 @@ function mapTask(t) {
   }
 
   // 与作业同口径（2026-12-02 用户确认）：任务已归档 →「已结束」不可交（覆盖补交设置）；
-  // closed 未开补交 → 学生视角等效已结束
+  // closed 未开补交 → 学生视角等效已结束；
+  // published+过截止+未开补交 → 已结束（2026-12-03 口径B对齐，与详情页/后端 submit 同口径，仅未提交/退回态收）
   const allowLate = t.allow_late === true || t.allow_late === 1
-  if (t.status === 'archived' || (t.status === 'closed' && !allowLate)) {
+  const dl = t.deadline ? new Date(String(t.deadline).replace(/-/g, '/').replace('T', ' ')).getTime() : null
+  const overdue = dl != null && !isNaN(dl) && dl < Date.now()
+  if (t.status === 'archived' || (t.status === 'closed' && !allowLate)
+      || (overdue && !allowLate && (sub == null || sub === 'REVISION' || sub === 'RETURNED'))) {
     statusText = '已结束'
     badge = 'badge-error'
     if (sub == null) meta = '截止 ' + fmtShort(t.deadline)
+  } else if (overdue && allowLate && (sub == null || sub === 'REVISION' || sub === 'RETURNED')) {
+    meta += ' · 可逾期补交'
   }
 
   // AI 查重率（相似来源明细后端暂未提供，仅展示总查重率）
