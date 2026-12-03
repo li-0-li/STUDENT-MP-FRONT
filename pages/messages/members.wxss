@@ -39,11 +39,14 @@
 .mem-mask { position: fixed; inset: 0; background: rgba(0,0,0,0.45); z-index: 99;
   display: flex; align-items: center; justify-content: center; }
 .mem-card { width: 560rpx; background: #fff; border-radius: 24rpx; padding: 40rpx 32rpx 32rpx;
-  display: flex; flex-direction: column; align-items: center; }
+    display: flex; flex-direction: column; align-items: center; }
+  /* 信息文字块：块整体居中、块内各行左对齐且X起点统一（2026-12-03） */
+  .mem-card-info { align-self: center; display: inline-flex; flex-direction: column;
+    align-items: flex-start; }
 .mem-card-av { width: 140rpx; height: 140rpx; border-radius: 50%; }
 .mem-card-av-txt { background: #0d9488; color: #fff; font-size: 56rpx;
   display: flex; align-items: center; justify-content: center; }
-.mem-card-name { font-size: 34rpx; font-weight: 600; margin-top: 16rpx; }
+.mem-card-name { font-size: 34rpx; font-weight: 600; margin-top: 16rpx; align-self: center; }
 
 /* 群信息头（2026-11-16 群头像更换入口） */
 .mem-group-head {
