@@ -42,3 +42,6 @@
 
 /* 附件链接（可点开预览的真实上传文件） */
 .ed-file-link { color: var(--primary, #2563eb); }
+/* 附件行 + 红叉删除（2026-12-03）：叉号热区放大防误触/点不中；仅未提交/退回态渲染 */
+.ed-file-row { display: flex; align-items: center; justify-content: space-between; }
+.ed-file-del { color: #ef4444; font-size: 30rpx; padding: 8rpx 12rpx; flex-shrink: 0; }

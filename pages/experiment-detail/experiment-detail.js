@@ -9,6 +9,7 @@
 const api = require('../../utils/api')
 const auth = require('../../utils/auth')
 const { FILE_BASE_URL } = require('../../utils/config')
+const statusBadge = require('../../utils/statusBadge')
 
 /** 时间 → 「YYYY-MM-DD HH:mm」 */
 function fmtFull(iso) {
@@ -57,28 +58,31 @@ function parseFormData(raw) {
 }
 
 /** 详情 Map → 视图模型（字段为接口下划线风格） */
+/** 附件可预览判断（2026-12-03）：兼容两种 URL 形态——/files/upload/…（学生上传）与 /api/v1/files/obj/…（MinIO 代理/历史数据） */
+function fileUrlOf(u) {
+  if (typeof u !== 'string') return ''
+  return (u.indexOf('/files/') === 0 || u.indexOf('/api/v1/files/') === 0) ? u : ''
+}
+
 function mapDetail(t) {
   // 状态口径与实验页一致；接口实际返回小写，统一大小写不敏感比较
+  // 2026-12-03 标识统一：文案与色值收敛到 utils/statusBadge.of()（三页单一事实源），页内只保留业务位（canSubmit/meta）
   const sub = t.sub_status != null ? String(t.sub_status).toUpperCase() : null
-  let statusText, badge, meta, canSubmit = false
+  let st, meta, canSubmit = false
   if (sub === 'GRADED') {
-    statusText = '已批阅' + (t.sub_score != null ? ' · ' + t.sub_score : '')
-    badge = 'badge-success'
+    st = statusBadge.of('graded', t.sub_score)
     meta = '提交于 ' + fmtFull(t.submit_time)
   } else if (sub === 'REVISION' || sub === 'RETURNED') {
     // 教师退回：允许修改后重交（表单重新可编辑并回显上次内容）
-    statusText = '已退回 · 请修改重交'
-    badge = 'badge-error'
+    st = statusBadge.of('returned')
     meta = '提交于 ' + fmtFull(t.submit_time)
     canSubmit = true
   } else if (sub == null) {
-    statusText = '未提交'
-    badge = 'badge-warning'
+    st = statusBadge.of(null)
     meta = '截止 ' + fmtFull(t.deadline)
     canSubmit = true  // 未提交：在线填写报告表单
   } else {
-    statusText = '已提交 · 待批阅'
-    badge = 'badge-info'
+    st = statusBadge.of('submitted')
     meta = '提交于 ' + fmtFull(t.submit_time)
   }
 
@@ -88,13 +92,21 @@ function mapDetail(t) {
   const dl = t.deadline ? new Date(String(t.deadline).replace(/-/g, '/').replace('T', ' ')).getTime() : null
   const overdue = dl != null && !isNaN(dl) && dl < Date.now()
   if (t.status === 'archived' || (t.status === 'closed' && !allowLate)) {
-    statusText = '已结束'
-    badge = 'badge-error'
+    st = statusBadge.of('ended')
     canSubmit = false
     if (sub == null) meta = '截止 ' + fmtFull(t.deadline)
+  } else if (overdue && !allowLate && (sub == null || sub === 'REVISION' || sub === 'RETURNED')) {
+    // 2026-12-03 口径B对齐（与首页 loadTasks 过滤、后端 submit L158 同口径）：
+    // published+过截止+未开补交 → 已结束（此前漏了这档，详情页误显示「未提交」可填表单，提交必被后端拒）；
+    // 已提交/已批阅不受影响（维持原状态展示，仅未提交/退回态收已结束）
+    st = statusBadge.of('ended')
+    canSubmit = false
+    meta = '截止 ' + fmtFull(t.deadline)
   } else if (overdue && allowLate && (sub == null || sub === 'REVISION' || sub === 'RETURNED')) {
     meta += ' · 可逾期补交'
   }
+  const statusText = st.statusText
+  const badge = st.badge
 
   // 评分标准：{"items":[{item,maxScore,keyPoints}]}
   const rubricItems = parseList(t.score_rubric).map((it) => ({
@@ -112,9 +124,9 @@ function mapDetail(t) {
   }))
   // 实验模板文件：report_template 中 type==='file' 的 section（走 /files/obj/ MinIO 代理下载）
   const templateFile = rawSections.find((s) => s && typeof s === 'object' && s.fileKey) || null
-  // 实验材料：数组（字符串或对象，发布时可为空）
+  // 实验材料：数组（字符串或对象，发布时可为空）；对象元素教师端存 fileUrl/fileName（2026-12-03 兜底）
   const materials = parseList(t.materials).map((m) =>
-    typeof m === 'string' ? m : ((m && (m.name || m.title || m.url)) || '')
+    typeof m === 'string' ? m : ((m && (m.fileUrl || m.url || m.name || m.title || m.fileName)) || '')
   ).filter(Boolean)
 
   return {
@@ -158,6 +170,8 @@ Page({
     taskId: 0,
     lab: null,
     loading: true,
+    // 本地报告状态（2026-12-03）：true=用户目录已有持久化报告 → 按钮切「打开实验报告」+「重新导出」
+    reportLocal: false,
     // 在线填写表单草稿：{sectionTitle: content}
     draft: {}
   },
@@ -172,6 +186,87 @@ Page({
     this.load()
   },
 
+  /** 每次进入/返回页面时重检本地报告（用户可能清理小程序存储，storage 记录不可全信） */
+  onShow() {
+    this.checkLocalReport()
+  },
+
+  /** 本报告持久化文件的用户目录路径（固定文件名：同 subId 再次导出覆盖） */
+  reportLocalPath() {
+    const subId = this.data.lab && this.data.lab.subId
+    return subId ? wx.env.USER_DATA_PATH + '/exp_report_' + subId + '.docx' : ''
+  },
+
+  /**
+   * 本地报告存在性检测（onShow 与打开前预检共用）。
+   * access 失败 = 文件已被删/移动/清理 → 清 storage 记录并恢复「导出」态（静默，属正常状态流转）。
+   */
+  checkLocalReport() {
+    const path = this.reportLocalPath()
+    const key = 'exp_report_' + (this.data.lab && this.data.lab.subId)
+    if (!path || !wx.getStorageSync(key)) {
+      this.setData({ reportLocal: false })
+      return
+    }
+    wx.getFileSystemManager().access({
+      path: path,
+      success: () => this.setData({ reportLocal: true }),
+      fail: () => {
+        wx.removeStorageSync(key)
+        this.setData({ reportLocal: false })
+      }
+    })
+  },
+
+  /**
+   * 导出成功后把临时文件持久化到用户目录（覆盖式：同 subId 总是最新）。
+   * saveFile 失败（空间不足等）降级：不记 storage、按钮保持导出态，本次仍可临时预览。
+   */
+  saveReportLocal(tempFilePath, done) {
+    const subId = this.data.lab && this.data.lab.subId
+    const path = this.reportLocalPath()
+    if (!subId || !path) return
+    wx.getFileSystemManager().saveFile({
+      tempFilePath: tempFilePath,
+      filePath: path,
+      success: () => {
+        wx.setStorageSync('exp_report_' + subId, path)
+        this.setData({ reportLocal: true })
+        if (done) done(true, path)
+      },
+      fail: () => {
+        if (done) done(false)
+      }
+    })
+  },
+
+  /** 「打开实验报告」：access 预检 → 直接打开本地文件；打开失败恢复导出态 */
+  openLocalReport() {
+    const path = this.reportLocalPath()
+    if (!path) return
+    const fs = wx.getFileSystemManager()
+    fs.access({
+      path: path,
+      fail: () => {
+        // onShow 与点击之间文件失效的窗口期兜底
+        wx.removeStorageSync('exp_report_' + (this.data.lab && this.data.lab.subId))
+        this.setData({ reportLocal: false })
+        wx.showToast({ title: '本地文件已失效，请重新导出', icon: 'none' })
+      },
+      success: () => {
+        wx.openDocument({
+          filePath: path,
+          fileType: 'docx',
+          fail: () => {
+            wx.removeStorageSync('exp_report_' + (this.data.lab && this.data.lab.subId))
+            this.setData({ reportLocal: false })
+            wx.showToast({ title: '报告打开失败，已恢复可重新导出', icon: 'none' })
+          }
+        })
+      }
+    })
+  },
+
   /** 实验任务详情（缺口补位接口）；已提交的顺带回显报告内容与教师批阅 */
   async load() {
     this.setData({ loading: true })
@@ -179,6 +274,7 @@ Page({
       const t = await api.experiment.taskDetail(this.taskId)
       const lab = mapDetail(t || {})
       this.setData({ lab, draft: {}, loading: false })
+      this.checkLocalReport() // 首次 onShow 早于本异步加载（lab 尚无 subId），此处补检
       wx.setNavigationBarTitle({ title: lab.title })
       if (lab.subId) {
         this.loadMySubmission(lab)
@@ -204,7 +300,7 @@ Page({
       const myDataFiles = parseList(d.data_files).map((f) => {
         const url = typeof f === 'string' ? f : (f && f.url) || ''
         const name = url.includes('/') ? url.substring(url.lastIndexOf('/') + 1) : (url || '附件')
-        return { name, url: url.indexOf('/files/') === 0 ? url : '' }
+        return { name, url: fileUrlOf(url) }
       })
       const annotations = parseList(d.annotations).map((a) =>
         typeof a === 'string' ? a : ((a && (a.comment || a.note || a.text)) || JSON.stringify(a))
@@ -309,33 +405,49 @@ Page({
    * 文件真实上传落盘后，以返回的 /files/… 地址提交附件。
    */
   uploadAttachment() {
-    const sections = this.collectSections()
-    if (this.hasMissingRequired(sections)) return
+    // 2026-12-03 解耦：附件为独立操作，不要求先填表单，也不再触发报告提交
     wx.chooseMessageFile({
       count: 1,
       type: 'file',
       success: (res) => {
-        const f = res.tempFiles && res.tempFiles[0]
-        if (!f) return
+      const f = res.tempFiles && res.tempFiles[0]
+      if (!f) return
+      // 本地预校验（2026-12-03）：与后端 ExperimentFilePolicy 同口径，不合规选完即拦，省一次上传往返
+      const DOC_EXTS = ['pdf', 'ppt', 'pptx', 'doc', 'docx', 'xls', 'xlsx', 'txt', 'zip', 'png', 'jpg', 'jpeg', 'webp']
+      const VIDEO_EXTS = ['mp4', 'mov', 'avi', 'mkv']
+      const TEXT_EXTS = ['md', 'markdown', 'csv', 'html', 'htm', 'log', 'json', 'xml']
+      const ext = (f.name || '').split('.').pop().toLowerCase()
+      const isVideo = VIDEO_EXTS.indexOf(ext) >= 0
+      const maxMB = isVideo ? 500 : 50
+      if (!isVideo && DOC_EXTS.indexOf(ext) < 0 && TEXT_EXTS.indexOf(ext) < 0) {
+      wx.showToast({ title: '不支持的文件格式：' + (ext || '无后缀'), icon: 'none' })
+      return
+      }
+      if (f.size > maxMB * 1024 * 1024) {
+      wx.showToast({ title: '文件超过 ' + maxMB + 'MB 上限', icon: 'none' })
+      return
+      }
         wx.showModal({
-          title: '提交实验报告附件',
-          content: '确定提交附件「' + f.name + '」？附件与已填写内容一并提交。',
+          title: '上传实验附件',
+          content: '确定上传附件「' + f.name + '」？附件独立保存、可随时补充，不影响报告提交状态。',
           success: async (r) => {
             if (!r.confirm) return
             wx.showLoading({ title: '上传中', mask: true })
             try {
               const url = await this.uploadFile(f)
-              const result = await api.experiment.submit(this.taskId, {
-                formData: { sections },
-                dataFiles: [url]
+              // 独立附件接口（2026-12-03 解耦）：仅追加 data_files，不触发提交、不清空表单草稿
+              const files = await api.experiment.addAttachment(this.taskId, url)
+              const myDataFiles = (files || []).map((u) => {
+                const name = typeof u === 'string' && u.includes('/') ? u.substring(u.lastIndexOf('/') + 1) : (u || '附件')
+                return { name, url: fileUrlOf(u) }
               })
+              this.setData({ 'lab.myDataFiles': myDataFiles })
               wx.hideLoading()
-              wx.showToast({ title: (result && result.message) || '报告已提交', icon: 'none' })
-              this.load()
+              wx.showToast({ title: '附件已上传', icon: 'none' })
             } catch (e2) {
               wx.hideLoading()
               if (!e2 || !e2.handled) {
-                // 透出后端真实原因（如「文件存储失败」）；网络层失败保持通用提示
+                // 透出后端真实原因（如「实验已批阅，附件已锁定」「文件存储失败」）；网络层失败保持通用提示
                 const msg = (e2 && e2.message && e2.message.indexOf('request:fail') < 0) ? e2.message : '附件上传失败，请重试'
                 wx.showToast({ title: msg, icon: 'none' })
               }
@@ -381,6 +493,39 @@ Page({
   },
 
   /** 附件预览：/files/ 真实文件下载后按扩展名打开 */
+  /** 删除附件（红叉，2026-12-03）：确认弹窗 → DELETE → 列表刷新；catchtap 阻断行点击预览冒泡 */
+  removeAttachment(e) {
+    const url = e.currentTarget.dataset.url
+    if (!url) return
+    const name = url.includes('/') ? url.substring(url.lastIndexOf('/') + 1) : url
+    wx.showModal({
+      title: '删除附件',
+      content: '确定删除附件「' + name + '」？',
+      confirmColor: '#ef4444',
+      success: async (r) => {
+        if (!r.confirm) return
+        wx.showLoading({ title: '删除中', mask: true })
+        try {
+          const files = await api.experiment.delAttachment(this.taskId, url)
+          const myDataFiles = (files || []).map((u) => {
+            const n = typeof u === 'string' && u.includes('/') ? u.substring(u.lastIndexOf('/') + 1) : (u || '附件')
+            return { name: n, url: fileUrlOf(u) }
+          })
+          this.setData({ 'lab.myDataFiles': myDataFiles })
+          wx.hideLoading()
+          wx.showToast({ title: '附件已删除', icon: 'none' })
+        } catch (e2) {
+          wx.hideLoading()
+          if (!e2 || !e2.handled) {
+            // 透出后端真实原因（如「实验已提交，附件不可删除」）；网络层失败保持通用提示
+            const msg = (e2 && e2.message && e2.message.indexOf('request:fail') < 0) ? e2.message : '删除失败，请重试'
+            wx.showToast({ title: msg, icon: 'none' })
+          }
+        }
+      }
+    })
+  },
+
   openAttachment(e) {
     const url = e.currentTarget.dataset.url
     if (!url) return
@@ -425,10 +570,17 @@ Page({
             wx.showToast({ title: '导出失败（' + res.statusCode + '）', icon: 'none' })
             return
           }
-          wx.openDocument({
-            filePath: res.tempFilePath,
-            fileType: ext,
-            fail: () => wx.showToast({ title: '打开失败', icon: 'none' })
+          // 先持久化（2026-12-03）：成功→打开持久化文件（saveFile 是移动语义，
+          // tempFilePath 已失效，2026-12-03 修复自动打开失败）；失败降级打开临时文件
+          this.saveReportLocal(res.tempFilePath, (saved, savedPath) => {
+            if (!saved) {
+              wx.showToast({ title: '报告已打开（未保存到本地，下次需重新导出）', icon: 'none', duration: 2500 })
+            }
+            wx.openDocument({
+              filePath: saved ? savedPath : res.tempFilePath,
+              fileType: ext,
+              fail: () => wx.showToast({ title: '打开失败', icon: 'none' })
+            })
           })
         },
         fail: () => {

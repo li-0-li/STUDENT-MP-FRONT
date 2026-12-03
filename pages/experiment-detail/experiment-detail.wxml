@@ -13,7 +13,7 @@
     <view class="card">
       <view class="between">
         <view class="ed-title">{{lab.title}}</view>
-        <view class="badge {{lab.badge}}">{{lab.statusText}}</view>
+        <view class="detail-status"><view class="badge {{lab.badge}}">{{lab.statusText}}</view></view>
       </view>
       <view class="small muted mt8">
         {{lab.courseName}}{{lab.weekText ? ' · ' + lab.weekText : ''}} · {{lab.meta}}
@@ -71,6 +71,16 @@
         <view class="btn btn-primary btn-sm ed-action" bindtap="submitReport">✓ 提交报告</view>
         <view class="btn btn-outline btn-sm ed-action" bindtap="uploadAttachment">📎 上传附件</view>
       </view>
+      <!-- 附件列表（2026-12-03 解耦）：独立操作随时可传，未提交态展示并支持逐条删除；提交后归拢且叉号隐藏 -->
+      <view class="mt8" wx:if="{{lab.myDataFiles.length}}">
+        <view class="small ed-item-name">已上传附件</view>
+        <view wx:for="{{lab.myDataFiles}}" wx:key="index"
+              class="small mt4 ed-file-row"
+              bindtap="openAttachment" data-url="{{item.url}}">
+          <text class="{{item.url ? 'ed-file-link' : 'muted'}}">📎 {{item.name}}</text>
+          <text class="ed-file-del" catchtap="removeAttachment" data-url="{{item.url}}">✕</text>
+        </view>
+      </view>
       <view class="small muted mt4">教师批阅前不允许修改</view>
     </view>
     <view wx:elif="{{lab.myReportSections.length || lab.myDataFiles.length}}" class="card">
@@ -80,15 +90,18 @@
         <view wx:if="{{item.content}}" class="small mt4 ed-text ed-mycontent">{{item.content}}</view>
         <view wx:else class="small muted mt4">（未填写）</view>
       </view>
-      <view wx:if="{{lab.myDataFiles.length}}" class="mt8">
+      <view class="mt8" wx:if="{{lab.myDataFiles.length}}">
         <view class="small ed-item-name">附件</view>
-        <view wx:for="{{lab.myDataFiles}}" wx:key="name"
+        <view wx:for="{{lab.myDataFiles}}" wx:key="index"
               class="small mt4 {{item.url ? 'ed-file-link' : 'muted'}}"
               bindtap="openAttachment" data-url="{{item.url}}">📎 {{item.name}}</view>
+        <!-- 提交锁定（2026-12-03）：已提交态附件只读，无红叉/无上传入口；退回后走上方报告撰写卡片 -->
       </view>
-      <!-- 导出实验报告（表 3-22，Word 格式） -->
+      <!-- 导出实验报告（表 3-22，Word 格式）；本地已有报告时并列「打开 + 重新导出」（2026-12-03） -->
       <view class="row mt8 ed-actions">
-        <view class="btn btn-outline btn-sm ed-action" bindtap="downloadReport">⬇ 导出实验报告</view>
+      <view wx:if="{{reportLocal}}" class="btn btn-outline btn-sm ed-action" bindtap="openLocalReport">📄 打开实验报告</view>
+      <view wx:if="{{!reportLocal}}" class="btn btn-outline btn-sm ed-action" bindtap="downloadReport">⬇ 导出实验报告</view>
+      <view wx:if="{{reportLocal}}" class="btn btn-outline btn-sm ed-action" bindtap="downloadReport">↻ 重新导出</view>
       </view>
     </view>
 

@@ -80,6 +80,10 @@ const experimentApi = {
   taskDetail: (taskId) => request.get('/v1/experiments/' + taskId),
   /** 表 3-17 提交实验报告：POST /api/v1/experiments/{taskId}/submissions */
   submit: (taskId, data) => request.post('/v1/experiments/' + taskId + '/submissions', data),
+  /** 独立上传附件（2026-12-03 解耦）：POST /api/v1/experiments/{taskId}/attachments → 最新附件列表 */
+  addAttachment: (taskId, fileUrl) => request.post('/v1/experiments/' + taskId + '/attachments', { fileUrl }),
+  /** 删除附件（仅提交前/退回态可删，2026-12-03）：DELETE → 删除后的附件列表 */
+  delAttachment: (taskId, fileUrl) => request.del('/v1/experiments/' + taskId + '/attachments?url=' + encodeURIComponent(fileUrl)),
   /** 表 3-18 报告详情：GET /api/v1/experiment-submissions/{submissionId} */
   detail: (submissionId) => request.get('/v1/experiment-submissions/' + submissionId),
   /** 表 3-22 报告下载：GET /api/v1/experiment-submissions/{submissionId}/report */
