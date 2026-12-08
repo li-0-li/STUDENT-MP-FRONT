@@ -24,13 +24,20 @@ const VOICE_MODE = 'bridge';
 
 // 3. 核心判断逻辑
 let BASE_HOST = '';
+let FILE_HOST = '';
 
 if (isDevTools) {
   // 在电脑开发者工具里：按开关选择本机后端或服务器网关（2026-11-24 修正：原三元表达式
   BASE_HOST = DEVTOOLS_BACKEND === 'local' ? DEV_URL : PROD_URL;
+  // ★ 文件/图片静态根（2026-12-08）：与 BASE_URL 解耦。1061 网关为自签证书，
+  //   <image>/<video> 组件不走 wx.request、不受 urlCheck:false 保护，头像/课件图会加载失败；
+  //   server 模式改走后端 http 直连 1064（文件代理实测正常），local 模式仍走本机 8080。
+  //   注意：此 http 明文仅开发者工具可用；真机/体验版会被微信拦截，正式发布需 1061 换正式 CA 证书后改回 https。
+  FILE_HOST = DEVTOOLS_BACKEND === 'local' ? DEV_URL : 'http://192.168.100.3:1064';
 } else {
   // MP 实时语音等新接口部署到服务器后，改为 BASE_HOST = PROD_URL
   BASE_HOST = `http://${LOCAL_IP}:8080`;
+  FILE_HOST = BASE_HOST;
 }
 
 // 4. 语音桥（2026-11-23 过渡方案：live-pusher/live-player 无类目权限期间）
@@ -40,6 +47,6 @@ const BRIDGE_HOST = isDevTools ? 'http://127.0.0.1:8081' : `http://${LOCAL_IP}:8
 // 5. 导出最终地址
 const BASE_URL = `${BASE_HOST}/api`;
 const AUTH_BASE_URL = `${BASE_HOST}/api`;
-const FILE_BASE_URL = BASE_HOST;
+const FILE_BASE_URL = FILE_HOST;
 
 module.exports = { BASE_URL, FILE_BASE_URL, AUTH_BASE_URL, BRIDGE_HOST, VOICE_MODE }
