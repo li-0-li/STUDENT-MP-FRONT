@@ -352,7 +352,7 @@ Page({
     const that0 = this
     api.user.me().then(function (me) {
       that0.myAvatar = avatarUrl(me.avatar)
-      that0.myName = me.name || ''
+      that0.myName = me.nickName || me.name || ''
     }).catch(function () {})
     // 聊天为全屏浮层：打开时隐藏 tabBar（本页是 tabBar 页），关闭时恢复
     wx.hideTabBar({ animation: false, fail: function () {} })

@@ -71,10 +71,12 @@ Page({
         const filePath = res.tempFiles && res.tempFiles[0] && res.tempFiles[0].tempFilePath
         if (!filePath) return
         wx.showLoading({ title: '上传中…', mask: true })
-        api.user.uploadAvatar(filePath).then(() => {
+        api.user.uploadAvatar(filePath).then((res) => {
           wx.hideLoading()
           wx.showToast({ title: '头像已更新', icon: 'success' })
-          this.setData({ avatarSrc: filePath + '?t=' + Date.now() })
+          // 用后端返回的稳定 URL（预签名 7 天会过期，后端已改代理 URL），不要用本地临时路径 + ?t=（会裂图）
+          const url = res && (res.url || res.avatar) || filePath
+          this.setData({ avatarSrc: avatarUrl(url) })
         }).catch(() => {
           wx.hideLoading()
           // request 层已 toast

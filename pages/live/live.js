@@ -187,8 +187,8 @@ Page({
   async resolveCurrent() {
     let cur = null
     try { cur = await api.classroom.current() } catch (e) { /* request 层已 toast */ }
-    // 兼容驼峰/下划线两种键名（后端返回 session_id）
-    const sid = Number(cur.sessionId || cur.session_id || 0)
+    // 兼容驼峰/下划线两种键名（后端返回 session_id）；教师未开课时后端返回 null，需判空避免进入空态时崩溃
+    const sid = Number((cur && (cur.sessionId || cur.session_id)) || 0)
     if (sid > 0) {
       // 名称兜底（2026-11-18）：current 响应已含课程/教师/教室名，先填充头部卡；
       // enter 响应随后覆盖（含节次/状态等完整字段），避免 enter 失败时名称空白

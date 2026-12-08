@@ -35,7 +35,7 @@ Page({
     this.loadCourses()
     api.user.me()
       .then((me) => {
-        const n = (me && me.name) || ''
+        const n = (me && (me.nickName || me.name)) || ''
         if (n) this.setData({ avatarChar: n.slice(0, 1) })
       })
       .catch(() => {})

@@ -49,7 +49,7 @@ Page({
     this.setData({ loading: true })
     try {
       const u = await api.user.me()
-      const name = u.name || u.username || ''
+      const name = u.nickName || u.name || u.username || ''
       this.setData({
         loading: false,
         user: {

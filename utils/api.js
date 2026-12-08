@@ -318,7 +318,7 @@ const aiApi = {
   /** 历史会话明细（缺口补位）：GET /api/v1/qa/sessions/{sessionId}/messages?courseId=（正序问答对） */
   qaSessionMessages: (sessionId, courseId) => request.get('/v1/qa/sessions/' + encodeURIComponent(sessionId) + '/messages', { courseId }),
   /** 删除历史会话（AI 页「清空当前会话」与历史会话页删除共用；幂等）：DELETE /api/v1/qa/sessions/{sessionId}?courseId= */
-  qaSessionDelete: (sessionId, courseId) => request.del('/v1/qa/sessions/' + encodeURIComponent(sessionId), { courseId }),
+  qaSessionDelete: (sessionId, courseId) => request.del('/v1/qa/sessions/' + encodeURIComponent(sessionId) + '?courseId=' + encodeURIComponent(courseId)),
   /** 表 3-11 学情画像（雷达图数据）：GET /api/v1/profiles/me?courseId= */
   profile: (courseId) => request.get('/v1/profiles/me', { courseId }),
   /**
