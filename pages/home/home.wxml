@@ -55,7 +55,6 @@
   <view class="section-title task-head">
     <text>我的任务</text>
     <view class="task-head-links">
-      <text class="small link" bindtap="go" data-url="/pages/course-design/course-design">课程设计</text>
       <text class="small link" bindtap="go" data-url="/pages/homework/homework">查看全部 →</text>
     </view>
   </view>
