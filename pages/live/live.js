@@ -1119,9 +1119,15 @@ Page({
       const d = (r && (r.data || r)) || {}
       if (!d.pullUrl) throw new Error('empty pullUrl')
       const room = d.room || ('session-' + this.data.sessionId)
-      // 2026-11-23 桥接模式（live-player 无类目权限）：BackgroundAudioManager 播音频桥的 mp3 流；
-      // 权限开通后可切回 live-player（audioPullUrl 直接用 pullUrl）
       const config = require('../../utils/config.js')
+      // 2026-12-08 语音链路开关：native = live-player 原生拉后端 RTMP（需类目权限）；
+      // bridge（默认）= 本地音频桥 mp3 流（live-player 无类目权限期间的过渡方案，行为不变）
+      if (config.VOICE_MODE === 'native') {
+        if (this.bgm) { try { this.bgm.stop() } catch (e) {} this.bgm = null }
+        this.setData({ audioPullUrl: d.pullUrl, audioStreamUrl: d.pullUrl, audioState: 'listening' })
+        return
+      }
+      // 2026-11-23 桥接模式：BackgroundAudioManager 播音频桥的 mp3 流
       const bgm = wx.getBackgroundAudioManager()
       // 2026-11-24 防双连接：换房间前显式停旧播放（bgm 全局单例，src 重复设置会让播放器
       // 短暂保持旧连接造成桥端双房间竞争）
@@ -1174,8 +1180,15 @@ Page({
       const d = (r && (r.data || r)) || {}
       if (!d.pushUrl) throw new Error('empty pushUrl')
       console.log('[uplink] pushUrl =', d.pushUrl)
-      // 2026-11-23 桥接模式（live-pusher 无类目权限）：RecorderManager PCM 分片 → WS → 桥 ffmpeg 推 ingress
       const config = require('../../utils/config.js')
+      // 2026-12-08 语音链路开关：native = live-pusher 原生推后端 RTMP（需类目权限）；
+      // bridge（默认）= RecorderManager PCM → WS → 本地桥 ffmpeg 推 ingress（行为不变）
+      if (config.VOICE_MODE === 'native') {
+        this.pushUrl = d.pushUrl
+        this.setData({ audioPushUrl: d.pushUrl, audioMicOn: true })
+        return
+      }
+      // 2026-11-23 桥接模式：RecorderManager PCM 分片 → WS → 桥 ffmpeg 推 ingress
       const wsUrl = config.BRIDGE_HOST.replace(/^http/, 'ws') + '/ws/uplink'
         + '?pushUrl=' + encodeURIComponent(d.pushUrl)
         + '&identity=' + encodeURIComponent(d.identity || this.data.userId || 'mp-stu')
@@ -1249,8 +1262,6 @@ Page({
   onAudioPusherState(e) {
     const code = e && e.detail ? e.detail.code : 0
     console.log('[pusher state]', code, e && e.detail ? JSON.stringify(e.detail) : '')
-    // 2026-11-23 临时调试：真机定位推流环节，把状态码直接显示出来
-    wx.showToast({ title: 'pusher:' + code, icon: 'none', duration: 1500 })
     if (code === -3007 || code === -3001 || code === -1302 || code === -1301 || code === -1307) {
       // 麦克风授权拒绝 / 推流失败：复位开麦态
       this.setData({ audioMicOn: false, audioPushUrl: '' })
