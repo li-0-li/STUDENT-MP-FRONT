@@ -100,6 +100,7 @@ Page({
           name: name,
           initial: name.slice(0, 1),
           studentNo: m.studentNo || '',
+          noLabel: m.roleKey === 'teacher' ? '工号' : '学号', // 2026-12-08 教师显示工号
           className: m.className || '',
           collegeName: m.collegeName || '', // 2026-12-02 资料卡升级：members 出参新增
           majorName: m.majorName || '',

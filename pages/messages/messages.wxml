@@ -138,7 +138,7 @@
         <view class="mem-card-name">{{senderProfile.name}}</view>
         <view class="mem-card-info">
           <view class="small muted mt4" wx:if="{{senderProfile.sexText && senderProfile.sexText !== '未设置'}}">性别：{{senderProfile.sexText}}</view>
-          <view class="small muted mt4" wx:if="{{senderProfile.studentNo}}">学号：{{senderProfile.studentNo}}</view>
+          <view class="small muted mt4" wx:if="{{senderProfile.studentNo}}">{{senderProfile.noLabel || '学号'}}：{{senderProfile.studentNo}}</view>
           <view class="small muted mt4" wx:if="{{senderProfile.collegeName}}">学院：{{senderProfile.collegeName}}</view>
           <view class="small muted mt4" wx:if="{{senderProfile.majorName}}">专业：{{senderProfile.majorName}}</view>
           <view class="small muted mt4" wx:if="{{senderProfile.className}}">班级：{{senderProfile.className}}</view>

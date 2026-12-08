@@ -665,7 +665,8 @@ Page({
     this.setData({ senderProfile: {
       userId: m.userId, name: name, initial: name.slice(0, 1),
       avatarUrl: au, avatarShow: !!au,
-      studentNo: m.studentNo || '', className: m.className || '',
+      studentNo: m.studentNo || '', noLabel: m.roleKey === 'teacher' ? '工号' : '学号',
+      className: m.className || '',
       collegeName: m.collegeName || '', majorName: m.majorName || '',
       phone: m.phone || '', sexText: sexText(m.sex),
       isOwner: m.memberRole === 'owner',

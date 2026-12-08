@@ -45,7 +45,7 @@
         <text wx:if="{{profile.isOwner}}" class="mem-tag">群主</text>
       </view>
       <view class="mem-card-info">
-        <view class="small muted mt4" wx:if="{{profile.studentNo}}">学号：{{profile.studentNo}}</view>
+        <view class="small muted mt4" wx:if="{{profile.studentNo}}">{{profile.noLabel || '学号'}}：{{profile.studentNo}}</view>
         <view class="small muted mt4" wx:if="{{profile.collegeName}}">学院：{{profile.collegeName}}</view>
         <view class="small muted mt4" wx:if="{{profile.majorName}}">专业：{{profile.majorName}}</view>
         <view class="small muted mt4" wx:if="{{profile.className}}">班级：{{profile.className}}</view>
