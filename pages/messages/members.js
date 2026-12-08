@@ -13,6 +13,8 @@ function avatarUrl(u) {
 }
 
 Page({
+  // 空操作：wxml 弹层卡片 catchtap 阻止冒泡到遮罩，避免点击卡片内容误关闭弹层
+  noop() {},
   data: {
     loading: true,
     members: [],   // [{userId, displayName, memberRole, studentNo, isMe, isOwner, avatarUrl}]

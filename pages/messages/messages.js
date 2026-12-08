@@ -154,6 +154,8 @@ function noticeGroupKey(n) {
 }
 
 Page({
+  // 空操作：wxml 弹层卡片 catchtap 阻止冒泡到遮罩，避免点击卡片内容误关闭弹层
+  noop() {},
   data: {
     tab: 'notice',     // notice=系统通知 / chat=师生会话
     loading: true,

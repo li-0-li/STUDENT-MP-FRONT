@@ -518,15 +518,16 @@ Page({
    * 换任何课程都推同一门课的重复题。流程：拉推荐 → 取题目 → 开弹层，
    * 全程有按钮 loading 态，失败也不会把弹层留在半开状态。
    */
-  async startPractice(d) {
+  async startPractice(d, isRetry) {
     // 重试深度：AI 出题失败弹窗点「重试」会带数字递归调用；bindtap 事件对象不算深度
     const depth = typeof d === 'number' ? d : 0
-    if (this.data.practiceStarting) return
+    // 递归重试沿用外层已持有的锁，不再重复加锁/释放；只有首次调用（bindtap）做防重入检查
+    if (!isRetry && this.data.practiceStarting) return
     if (this.recommendCourseId == null) {
       wx.showToast({ title: '暂无可选课程，无法推荐练习', icon: 'none' })
       return
     }
-    this.setData({ practiceStarting: true })
+    if (!isRetry) this.setData({ practiceStarting: true })
     try {
       // 每次点击都按当前课程重新取推荐：不吃 this.recommend 缓存 ——
       // 缓存可能来自其他课程或旧一轮推荐（曾导致换课仍推同一门课的重复题），
@@ -546,8 +547,8 @@ Page({
           })
         })
         if (wantRetry && depth < 3) {
-          this.setData({ practiceStarting: false })
-          return this.startPractice(depth + 1)
+          // 沿用外层持有的锁直接递归，不提前释放（否则重试弹窗期间并发点击可重入）
+          return this.startPractice(depth + 1, true)
         }
       } else if (gen && gen.status === 'off') {
         wx.showToast({ title: gen.message || 'AI 出题未启用', icon: 'none' })
@@ -602,7 +603,8 @@ Page({
       // request 层已 toast；这里把弹层收回，避免停在「加载中」的空壳上
       this.setData({ practiceOpen: false, practiceLoading: false })
     } finally {
-      this.setData({ practiceStarting: false })
+      // 仅最外层调用释放锁；递归重试由最外层的 finally 统一释放，避免中途开重入窗口
+      if (!isRetry) this.setData({ practiceStarting: false })
     }
   },
 

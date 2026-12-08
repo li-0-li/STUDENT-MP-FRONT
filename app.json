@@ -36,8 +36,7 @@
     "pages/user-info/user-info",
 
     "pages/resource-view/resource-view",
-    "pages/change-pwd/change-pwd",
-    "pages/dev-login/dev-login"
+    "pages/change-pwd/change-pwd"
   ],
   "window": {
     "navigationBarBackgroundColor": "#0d9488",

@@ -341,12 +341,6 @@ const aiApi = {
   alerts: () => request.get('/v1/alerts')
 }
 
-/* ===== 开发期临时：测试令牌（正式登录接口由 M-A 交付后删除） ===== */
-const devApi = {
-  /** dev-only 签发测试令牌：POST /api/v1/dev/token */
-  token: (data) => request.post('/v1/dev/token', data)
-}
-
 module.exports = {
   auth: authApi,
   course: courseApi,
@@ -358,6 +352,5 @@ module.exports = {
   message: messageApi,
 
   user: userApi,
-  ai: aiApi,
-  dev: devApi
+  ai: aiApi
 }

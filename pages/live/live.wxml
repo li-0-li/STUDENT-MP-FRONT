@@ -195,7 +195,7 @@
 
   <!-- 签到方式面板（教师发布后弹出） -->
   <view wx:if="{{signinPanel}}" class="mask" bindtap="closeSigninPanel">
-    <view class="sheet" catchtap="">
+    <view class="sheet" catchtap="noop">
       <view class="sheet-title">选择签到方式</view>
       <view wx:for="{{signinWays}}" wx:key="key" class="sheet-way" bindtap="chooseWay" data-key="{{item.key}}">
         {{item.label}} >
@@ -206,7 +206,7 @@
 
   <!-- 手势签到面板：九宫格按序点亮 -->
   <view wx:if="{{gestureShow}}" class="mask" bindtap="closeSigninPanel">
-    <view class="sheet" catchtap="">
+    <view class="sheet" catchtap="noop">
       <view class="sheet-title">手势签到</view>
       <view class="small muted center mb8">按教师展示的手势，依次点亮点位（{{gestureDots.length}} 点）</view>
       <view class="gesture-grid">

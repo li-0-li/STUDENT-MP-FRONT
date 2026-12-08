@@ -77,7 +77,7 @@
 
 <!-- 定位签到弹层 -->
 <view wx:if="{{modal === 'location'}}" class="mask" bindtap="closeModal">
-  <view class="modal" catchtap="">
+  <view class="modal" catchtap="noop">
     <view class="modal-h"><text class="strong">定位签到</text><text class="modal-x" bindtap="closeModal">✕</text></view>
     <view class="modal-b">
       <view class="fence">
@@ -95,7 +95,7 @@
 
 <!-- 拍照签到弹层 -->
 <view wx:if="{{modal === 'photo'}}" class="mask" bindtap="closeModal">
-  <view class="modal" catchtap="">
+  <view class="modal" catchtap="noop">
     <view class="modal-h"><text class="strong">拍照签到</text><text class="modal-x" bindtap="closeModal">✕</text></view>
     <view class="modal-b">
       <view class="cam">
@@ -112,7 +112,7 @@
 
 <!-- 数字口令弹层 -->
 <view wx:if="{{modal === 'numeric'}}" class="mask" bindtap="closeModal">
-  <view class="modal" catchtap="">
+  <view class="modal" catchtap="noop">
     <view class="modal-h"><text class="strong">数字口令签到</text><text class="modal-x" bindtap="closeModal">✕</text></view>
     <view class="modal-b">
       <view class="field">
@@ -130,7 +130,7 @@
 
 <!-- 手动点名弹层 -->
 <view wx:if="{{modal === 'manual'}}" class="mask" bindtap="closeModal">
-  <view class="modal" catchtap="">
+  <view class="modal" catchtap="noop">
     <view class="modal-h"><text class="strong">手动点名</text><text class="modal-x" bindtap="closeModal">✕</text></view>
     <view class="modal-b">
       <view class="small muted">教师将在花名册中为你标记到课。点击「我已到课」通知老师。</view>

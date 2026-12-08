@@ -75,7 +75,7 @@ Page({
       })
       wx.setNavigationBarTitle({ title: course.courseName || '章节作业' })
     } catch (e) {
-      // request 层已 toast（未选课 403 / 401 跳 dev-login）
+      // request 层已 toast（未选课 403 / 401 已统一跳登录页）
       this.setData({ loading: false })
     }
   },

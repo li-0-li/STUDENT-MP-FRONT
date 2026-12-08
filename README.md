@@ -47,7 +47,6 @@
 
 ## 合并 TODO
 
-- M-A 后端（RuoYi-Vue，见仓库根 `RuoYi-Vue/`）合入后：登录页走真实
-  `POST /v1/auth/login`，删除 `pages/dev-login` 与登录页快捷登录按钮
+- ~~M-A 后端合入后删除 dev-login~~（已完成：登录页走真实 `POST /v1/auth/login`，dev-login 临时页与 dev 令牌接口已移除）
 - `utils/api.js` 按联调进度增补 M-C/D/E 接口；各静态页替换数据源
 - tabBar 图标：当前为纯文字 tab，视觉定稿后补 81x81 图标

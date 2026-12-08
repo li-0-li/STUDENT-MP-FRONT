@@ -37,7 +37,7 @@
 
   <!-- 成员资料卡（2026-11-12「个人主页」轻量版） -->
   <view wx:if="{{profile}}" class="mem-mask" bindtap="hideProfile">
-    <view class="mem-card" catchtap="">
+    <view class="mem-card" catchtap="noop">
       <image wx:if="{{profile.avatarShow && !profile.avFail}}" class="mem-card-av" src="{{profile.avatarUrl}}" mode="aspectFill"
              binderror="onCardAvError" />
       <view wx:else class="mem-card-av mem-card-av-txt">{{profile.initial}}</view>

@@ -102,7 +102,7 @@ Page({
       this.setData({ allCourses: all, loading: false })
       this.applyFilter()
     } catch (e) {
-      // request 层已 toast（401 会跳 dev-login）
+      // request 层已 toast（401 已统一跳登录页）
       this.setData({ loading: false })
     }
   },

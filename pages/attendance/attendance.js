@@ -14,6 +14,8 @@ const WAY_TEXT = { qr: '扫码签到', location: '定位签到', photo: '拍照�
 function hmOf(iso) { return (iso || '').slice(11, 16) }
 
 Page({
+  // 空操作：wxml 弹层卡片 catchtap 阻止冒泡到遮罩，避免点击卡片内容误关闭弹层
+  noop() {},
   data: {
     sessionId: DEFAULT_SESSION_ID,
     loading: true,

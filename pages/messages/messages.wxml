@@ -131,7 +131,7 @@
     <!-- 发送者资料卡（2026-11-12）：点头像弹出，点遮罩关闭 -->
     <!-- 2026-12-02 升级：补学院/专业两行 + 「发信息」按钮（对自己隐藏；directKey 幂等创建私聊并打开） -->
     <view wx:if="{{senderProfile}}" class="mem-mask" bindtap="hideSenderProfile">
-      <view class="mem-card" catchtap="">
+      <view class="mem-card" catchtap="noop">
         <image wx:if="{{senderProfile.avatarShow && !senderProfile.avFail}}" class="mem-card-av" src="{{senderProfile.avatarUrl}}" mode="aspectFill"
                binderror="onSpAvError" />
         <view wx:else class="mem-card-av mem-card-av-txt">{{senderProfile.initial}}</view>
