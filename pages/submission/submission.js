@@ -6,9 +6,6 @@
 // 教师退回（returned）的作业可直接再次提交（后端按多版本处理，无需走退回重交接口）。
 // 题目作答明细 / AI 初判分 / 教师评语后端暂未提供，对应区块仅在数据存在时展示。
 const api = require('../../utils/api')
-// FILE_BASE_URL 不含 /api（config.js），上传代理路径需自带 /api/v1 前缀（实验详情页同款链路）
-const { FILE_BASE_URL } = require('../../utils/config')
-const auth = require('../../utils/auth')
 const statusBadge = require('../../utils/statusBadge')
 
 /** myStatus → 展示状态（2026-12-03 标识统一：文案/色值收敛到 utils/statusBadge，页内只保留 editable 等业务位） */
@@ -331,32 +328,18 @@ Page({
     this.setData(patch)
   },
 
-  /** wx.uploadFile → POST /api/v1/files/upload，成功 resolve 文件 URL。
+  /** 上传附件 → resolve 文件 URL。统一走 utils/request.js 的 upload（401 已统一拦截跳登录）。
    *  reject(msg) 时 msg=null 表示已跳登录页（不再重复 toast），其余为错误文案。 */
   _uploadFile(f) {
-    return new Promise((resolve, reject) => {
-      wx.uploadFile({
-        url: FILE_BASE_URL + '/api/v1/files/upload',
-        filePath: f.path,
-        name: 'file',
-        header: { Authorization: 'Bearer ' + auth.getToken(), clientType: 'mp_student' },
-        success: (up) => {
-          let body = null
-          try { body = JSON.parse(up.data) } catch (e) { /* 非 JSON 响应按失败处理 */ }
-          if (body && (body.code === 0 || body.code === 200) && body.data && body.data.url) {
-            resolve(body.data.url)
-            return
-          }
-          if (body && body.code === 401 && auth.getToken()) {
-            auth.clear()
-            wx.reLaunch({ url: '/pages/login/login' })
-            reject(null)
-            return
-          }
-          reject((body && body.message) || '附件上传失败，请重试')
-        },
-        fail: () => reject('附件上传失败，请检查网络')
-      })
+    return api.courseDesign.upload(f.path).then((data) => {
+      if (data && data.url) return data.url
+      // 兼容只回 objectKey 的后端版本：组装稳定代理 URL
+      if (data && data.objectKey) return '/api/v1/files/obj/' + data.objectKey
+      throw '附件上传失败，请重试'
+    }).catch((e) => {
+      // request 层已在 401 时跳登录并标记 handled；转为 null 供调用方跳过重复 toast
+      if (e && e.handled) throw null
+      throw (e && e.message) || '附件上传失败，请检查网络'
     })
   },
 

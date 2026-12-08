@@ -46,7 +46,6 @@ const BRIDGE_HOST = isDevTools ? 'http://127.0.0.1:8081' : `http://${LOCAL_IP}:8
 
 // 5. 导出最终地址
 const BASE_URL = `${BASE_HOST}/api`;
-const AUTH_BASE_URL = `${BASE_HOST}/api`;
 const FILE_BASE_URL = FILE_HOST;
 
-module.exports = { BASE_URL, FILE_BASE_URL, AUTH_BASE_URL, BRIDGE_HOST, VOICE_MODE }
+module.exports = { BASE_URL, FILE_BASE_URL, BRIDGE_HOST, VOICE_MODE }

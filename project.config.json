@@ -3,7 +3,7 @@
   "appid": "wx695ffa2d44b8361b",
   "projectname": "student",
   "compileType": "miniprogram",
-  "libVersion": "3.5.0",
+  "libVersion": "3.10.3",
   "setting": {
     "urlCheck": false,
     "es6": true,

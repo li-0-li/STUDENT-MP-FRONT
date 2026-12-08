@@ -31,7 +31,9 @@ Page({
       const s = await api.classroom.quizSheet(this.data.quizId)
       // 已提交的（未带 readonly 进来）直接跳答题情况页
       if (s.submitted && !this.data.readonly) {
-        wx.redirectTo({ url: '/pages/live-quiz-result/live-quiz-result?quizId=' + this.data.quizId })
+        // 带上 courseId：结果页「历史测试」按钮依赖它，丢失会跳到空参数列表
+        wx.redirectTo({ url: '/pages/live-quiz-result/live-quiz-result?quizId=' + this.data.quizId
+          + (this.data.courseId ? '&courseId=' + this.data.courseId : '') })
         return
       }
       const questions = (s.questions || []).map((q) => ({

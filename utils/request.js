@@ -2,20 +2,13 @@
  * 统一请求封装 —— 与 web/src/api/http.ts 行为一致：
  *   注入 Authorization、解包 {code,message,data}、401 跳登录、统一错误提示。
  */
-const { BASE_URL, AUTH_BASE_URL } = require('./config')
+const { BASE_URL } = require('./config')
 const auth = require('./auth')
-
-/* 注册/重置密码/验证码接口由 M-A 独立服务提供（方案A，本地 8081），其余走 itap-server(8080) */
-const AUTH_AUX_PREFIXES = ['/v1/auth/register', '/v1/auth/password/reset', '/v1/auth/captcha']
-
-function baseUrlFor(url) {
-  return AUTH_AUX_PREFIXES.some(function (p) { return url.indexOf(p) === 0 }) ? AUTH_BASE_URL : BASE_URL
-}
 
 function request(method, url, data, options = {}) {
   return new Promise((resolve, reject) => {
     wx.request({
-      url: baseUrlFor(url) + url,
+      url: BASE_URL + url,
       method,
       timeout: 120000, // AI 答疑本地模型推理较慢，放宽到 120s（默认 60s 会掐断长回答）
       data,
@@ -64,15 +57,29 @@ module.exports = {
         filePath,
         name,
         formData: extra,
-        header: auth.getToken() ? { Authorization: 'Bearer ' + auth.getToken() } : {},
+        header: Object.assign(
+          { clientType: 'mp_student' },
+          auth.getToken() ? { Authorization: 'Bearer ' + auth.getToken() } : {}
+        ),
         success(res) {
-          try {
-            const body = JSON.parse(res.data)
-            if (body.code === 0) resolve(body.data)
-            else { wx.showToast({ title: body.message || '上传失败', icon: 'none' }); reject(new Error(body.message)) }
-          } catch (e) { reject(e) }
+          let body = null
+          try { body = JSON.parse(res.data) } catch (e) { /* 非 JSON 响应按失败处理 */ }
+          if (body && (body.code === 0 || body.code === 200)) { resolve(body.data); return }
+          // 401 与 request() 同口径：清登录态跳登录页，reject 标记 handled 供调用方跳过重复 toast
+          if (body && body.code === 401 && auth.getToken()) {
+            auth.clear()
+            wx.reLaunch({ url: '/pages/login/login' })
+            reject(Object.assign(new Error(body.message || body.msg || '登录已失效'), { handled: true }))
+            return
+          }
+          const msg = (body && (body.message || body.msg)) || '上传失败，请重试'
+          wx.showToast({ title: msg, icon: 'none' })
+          reject(new Error(msg))
         },
-        fail: reject
+        fail: () => {
+          wx.showToast({ title: '网络异常，请稍后重试', icon: 'none' })
+          reject(new Error('上传失败，请检查网络'))
+        }
       })
     })
   }

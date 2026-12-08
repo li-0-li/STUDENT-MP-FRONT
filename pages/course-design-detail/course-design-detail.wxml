@@ -81,7 +81,10 @@
 
   <!-- 已提交：只读展示本次提交 + 教师评语 -->
   <block wx:if="{{!st.editable}}">
-    <view class="card">
+    <view wx:if="{{!submission}}" class="card">
+      <view class="small muted">提交记录加载失败，下拉刷新重试</view>
+    </view>
+    <view wx:else class="card">
       <view class="cd-sec-title">📤 我的提交（第 {{submission.versionNo}} 版）</view>
       <view wx:if="{{submission && submission.score != null}}" class="small cd-score-line">
         得分：<text class="cd-score">{{submission.score}}</text> / {{submission.totalScore}} 分

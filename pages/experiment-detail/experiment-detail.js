@@ -458,37 +458,12 @@ Page({
     })
   },
 
-  /** wx.uploadFile → POST /api/v1/files/upload，成功返回文件 URL */
+  /** 上传附件 → 返回文件 URL。统一走 utils/request.js 的 upload（401 已统一拦截跳登录）。 */
   uploadFile(f) {
-    return new Promise((resolve, reject) => {
-      wx.uploadFile({
-        url: FILE_BASE_URL + '/api/v1/files/upload',
-        filePath: f.path,
-        name: 'file',
-        header: { Authorization: 'Bearer ' + auth.getToken(), clientType: 'mp_student' },
-        success: (res) => {
-          try {
-            const body = JSON.parse(res.data)
-            if (body && (body.code === 0 || body.code === 200) && body.data && body.data.url) {
-              resolve(body.data.url)
-              return
-            }
-            // 2026-11-26 修复：接口业务失败一律 HTTP 200（如 token 过期返回 {code:401}），
-            // 裸 uploadFile 不走 request.js 统一拦截 → 之前一律弹「附件上传失败」误导。
-            // 401 与 request.js 同口径：清登录态跳登录页；其余透出后端真实原因。
-            if (body && body.code === 401 && auth.getToken()) {
-              auth.clear()
-              wx.reLaunch({ url: '/pages/login/login' })
-              reject(Object.assign(new Error('登录已失效，请重新登录'), { handled: true }))
-              return
-            }
-            reject(new Error((body && (body.msg || body.message)) || '上传失败'))
-          } catch (e) {
-            reject(e)
-          }
-        },
-        fail: reject
-      })
+    return api.courseDesign.upload(f.path).then((data) => {
+      if (data && data.url) return data.url
+      if (data && data.objectKey) return '/api/v1/files/obj/' + data.objectKey
+      throw new Error('上传失败')
     })
   },
 
