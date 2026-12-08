@@ -18,6 +18,13 @@ function parseISO(iso) {
 
 function pad(n) { return ('0' + n).slice(-2) }
 
+// 性别文案（与 pages/user-info/user-info.js 同口径：sys_user.sex 0男/1女/2未知）
+function sexText(sex) {
+  if (sex === '0' || sex === 0) return '男'
+  if (sex === '1' || sex === 1) return '女'
+  return '未设置'
+}
+
 // 列表时间展示：今天→HH:mm，昨天→昨天，同年→MM-DD，跨年→YYYY-MM-DD
 function fmtListTime(iso) {
   const d = parseISO(iso)
@@ -385,6 +392,25 @@ Page({
     this.openChatById(id, name)
   },
 
+  // 聊天浮层标题点击（2026-12-08：顶部姓名可点）
+  // 群聊/课程群 → 群成员页（原 openMembers 行为不变）；
+  // 私聊 → 打开对方资料卡，效果与点消息气泡头像一致（showSenderProfile）。
+  openChatHead() {
+    const chat = this.data.chat || {}
+    if (chat.type && chat.type !== 'direct') {
+      this.openMembers()
+      return
+    }
+    if (!chat.id) return
+    const that = this
+    api.message.members(chat.id).then(function (res) {
+      const list = ((res && res.list) || [])
+      // 私聊成员仅两人：排除自己即对方；兜底取第一条
+      const m = list.find(function (x) { return x.userId !== that.myUserId }) || list[0]
+      if (m) that.applySenderProfile(m)
+    }).catch(function () {})
+  },
+
   // 聊天浮层标题点击：群聊/课程群 → 群成员页；私聊/未知类型不响应
   // 2026-11-16：课程群（course_group）此前被 === 'group' 条件漏掉，无成员入口
   openMembers() {
@@ -627,19 +653,24 @@ Page({
     if (!this.data.chat.id || !id) return
     api.message.members(this.data.chat.id).then(function (res) {
       const m = ((res && res.list) || []).find(function (x) { return x.userId === id })
-      if (!m) return
-      const name = m.displayName || ('用户 ' + m.userId)
-      const au = avatarUrl(m.avatar)
-      that.setData({ senderProfile: {
-        userId: m.userId, name: name, initial: name.slice(0, 1),
-        avatarUrl: au, avatarShow: !!au,
-        studentNo: m.studentNo || '', className: m.className || '',
-        collegeName: m.collegeName || '', majorName: m.majorName || '',
-        phone: m.phone || '',
-        isOwner: m.memberRole === 'owner',
-        isSelf: m.userId === that.myUserId // 自己的卡片不显示「发信息」
-      } })
+      if (m) that.applySenderProfile(m)
     }).catch(function () {})
+  },
+
+  // 资料卡数据填充（2026-12-08 抽出）：气泡头像 / 顶部姓名两条入口共用同一份字段与样式。
+  // sex：sys_user.sex（0男/1女/2未知），members 接口 2026-12-08 起透出。
+  applySenderProfile(m) {
+    const name = m.displayName || ('用户 ' + m.userId)
+    const au = avatarUrl(m.avatar)
+    this.setData({ senderProfile: {
+      userId: m.userId, name: name, initial: name.slice(0, 1),
+      avatarUrl: au, avatarShow: !!au,
+      studentNo: m.studentNo || '', className: m.className || '',
+      collegeName: m.collegeName || '', majorName: m.majorName || '',
+      phone: m.phone || '', sexText: sexText(m.sex),
+      isOwner: m.memberRole === 'owner',
+      isSelf: m.userId === this.myUserId // 自己的卡片不显示「发信息」
+    } })
   },
 
   hideSenderProfile() {

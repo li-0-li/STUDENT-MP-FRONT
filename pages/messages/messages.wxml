@@ -66,7 +66,8 @@
   <view wx:if="{{chatOpen}}" class="chat-page">
     <view class="chat-head">
       <view class="chat-back" bindtap="closeChat">‹</view>
-      <view class="chat-head-mid" bindtap="openMembers">
+      <!-- 2026-12-08：顶部姓名可点——私聊打开对方资料卡（与点头像一致），群聊进群成员页 -->
+      <view class="chat-head-mid" bindtap="openChatHead">
         <view class="chat-head-name">{{chat.name}}</view>
         <view class="small muted">{{chat.sub}}</view>
       </view>
@@ -136,6 +137,7 @@
         <view wx:else class="mem-card-av mem-card-av-txt">{{senderProfile.initial}}</view>
         <view class="mem-card-name">{{senderProfile.name}}</view>
         <view class="mem-card-info">
+          <view class="small muted mt4" wx:if="{{senderProfile.sexText && senderProfile.sexText !== '未设置'}}">性别：{{senderProfile.sexText}}</view>
           <view class="small muted mt4" wx:if="{{senderProfile.studentNo}}">学号：{{senderProfile.studentNo}}</view>
           <view class="small muted mt4" wx:if="{{senderProfile.collegeName}}">学院：{{senderProfile.collegeName}}</view>
           <view class="small muted mt4" wx:if="{{senderProfile.majorName}}">专业：{{senderProfile.majorName}}</view>
