@@ -91,5 +91,6 @@
   align-items: baseline;
   justify-content: space-between;
   margin-right: 24rpx;   /* 与 .task-box 左右对齐 */
-}
+  }
+.task-head-links { display: flex; gap: 20rpx; }
 .task-box .hw-todo-empty { margin: 0; }

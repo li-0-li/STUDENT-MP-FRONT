@@ -1,0 +1,133 @@
+<!-- 课程设计详情 + 提交 -->
+<view class="page" wx:if="{{loading}}">
+  <view class="card"><view class="small muted">加载中…</view></view>
+</view>
+
+<view class="page" wx:elif="{{failed || !design}}">
+  <view class="card cd-empty">
+    <view class="cd-empty-icon">⚠️</view>
+    <view class="small muted mt8">课程设计不存在或未发布</view>
+  </view>
+</view>
+
+<view class="page" wx:else>
+
+  <!-- 标题 + 状态 -->
+  <view class="card">
+    <view class="between">
+      <view class="cd-title">{{design.title}}</view>
+      <view class="badge {{st.badge}}">{{st.text}}</view>
+    </view>
+    <view class="small muted mt8">{{design.courseName}} · 截止 {{design.deadline}} · 满分 {{design.totalScore}}</view>
+    <view wx:if="{{design.isLate}}" class="small cd-extra-warn mt4">本次提交已逾期</view>
+  </view>
+
+  <!-- 退回原因 -->
+  <view wx:if="{{submission && submission.status === 'returned' && submission.returnReason}}" class="card cd-return">
+    <view class="cd-sec-title">教师退回原因</view>
+    <view class="small">{{submission.returnReason}}</view>
+  </view>
+
+  <!-- 只读：题目内容 -->
+  <view class="card">
+    <view class="cd-sec-title">📋 项目背景</view>
+    <view class="small cd-body">{{design.background || '—'}}</view>
+    <view class="cd-sec-title mt16">🎯 设计目标</view>
+    <view class="small cd-body">{{design.objective || '—'}}</view>
+    <view class="cd-sec-title mt16">📝 任务正文</view>
+    <view class="small cd-body">{{design.taskContent || '—'}}</view>
+  </view>
+
+  <!-- 要求 / 交付物 / 评分细则 -->
+  <view wx:if="{{design.requirements.length}}" class="card">
+    <view class="cd-sec-title">✅ 具体要求</view>
+    <view wx:for="{{design.requirements}}" wx:key="index" class="small cd-row">
+      <text class="cd-dot">{{item.required ? '●' : '○'}}</text>
+      <text class="cd-row-name">{{item.name}}</text>
+      <text class="muted">{{item.content}}</text>
+    </view>
+  </view>
+
+  <view wx:if="{{design.deliverables.length}}" class="card">
+    <view class="cd-sec-title">📦 交付物</view>
+    <view wx:for="{{design.deliverables}}" wx:key="index" class="small cd-row">
+      <text class="cd-row-name">{{item.name}}</text>
+      <text class="muted">{{item.format}} · {{item.required ? '必交' : '选交'}}</text>
+    </view>
+  </view>
+
+  <view wx:if="{{design.scoreRubric.length}}" class="card">
+    <view class="cd-sec-title">📊 评分细则</view>
+    <view wx:for="{{design.scoreRubric}}" wx:key="index" class="small cd-row">
+      <text class="cd-row-name">{{item.name}}</text>
+      <text class="muted">{{item.weight}}%</text>
+    </view>
+  </view>
+
+  <view wx:if="{{design.submissionGuide || design.formatRequirement}}" class="card">
+    <view class="cd-sec-title">📮 提交与格式规范</view>
+    <view class="small cd-body">{{design.submissionGuide || '—'}}</view>
+    <view class="small cd-body mt8">{{design.formatRequirement || ''}}</view>
+  </view>
+
+  <!-- 模板文件 -->
+  <view wx:if="{{design.templateFile && design.templateFile.objectKey}}" class="card cd-file-row"
+        bindtap="openFile"
+        data-key="{{design.templateFile.objectKey}}"
+        data-name="{{design.templateFile.name}}">
+    <text>📎 模板：{{design.templateFile.name || '下载模板'}}</text>
+    <text class="small link">预览/下载</text>
+  </view>
+
+  <!-- 已提交：只读展示本次提交 + 教师评语 -->
+  <block wx:if="{{!st.editable}}">
+    <view class="card">
+      <view class="cd-sec-title">📤 我的提交（第 {{submission.versionNo}} 版）</view>
+      <view wx:if="{{submission && submission.score != null}}" class="small cd-score-line">
+        得分：<text class="cd-score">{{submission.score}}</text> / {{submission.totalScore}} 分
+      </view>
+      <view wx:if="{{submission && submission.teacherComment}}" class="cd-comment mt8">
+        <view class="small">教师评语</view>
+        <view class="small mt4">{{submission.teacherComment}}</view>
+      </view>
+      <view wx:for="{{answers}}" wx:key="index" class="small cd-body mt8">
+        <block wx:if="{{item.type === 'text'}}">
+          <view class="muted">{{item.name || '设计说明'}}</view>
+          <view class="cd-body">{{item.content}}</view>
+        </block>
+        <view wx:elif="{{item.type === 'file'}}" class="cd-file-row small"
+              bindtap="openFile" data-key="{{item.objectKey}}" data-name="{{item.name}}">
+          📎 {{item.name}}（{{item.size ? '约 ' + item.size + ' B' : '附件'}}）
+        </view>
+      </view>
+      <view wx:if="{{!answers.length}}" class="small muted mt8">（无文字说明与附件）</view>
+    </view>
+  </block>
+
+  <!-- 可提交：未提交 / 已退回 -->
+  <block wx:else>
+    <view class="card">
+      <view class="cd-sec-title">✍️ 设计说明</view>
+      <textarea class="input cd-textarea" value="{{textContent}}" bindinput="onTextInput"
+                maxlength="20000" placeholder="简要说明设计思路、完成情况…" />
+      <view class="cd-counter small muted">{{textContent.length}}/20000</view>
+    </view>
+
+    <view class="card">
+      <view class="cd-sec-title">📎 附件（最多 {{10 - files.length}} 个）</view>
+      <view wx:for="{{files}}" wx:key="index" class="cd-file-row small">
+        <text bindtap="openFile" data-key="{{item.objectKey}}" data-name="{{item.name}}">📎 {{item.name}}</text>
+        <text class="cd-file-del" catchtap="removeFile" data-index="{{index}}">✕</text>
+      </view>
+      <view class="btn btn-outline btn-sm mt8" bindtap="chooseFiles">＋ 上传附件</view>
+      <view class="small muted mt4">支持 PDF/Word/图片等，单个文件不超过 50MB；附件 objectKey 提交后由教师端查看。</view>
+    </view>
+
+    <view class="cd-bar">
+      <view class="btn btn-primary {{submitting || uploading ? 'disabled' : ''}}" bindtap="submit">
+        {{submitting ? '提交中…' : (submission && submission.status === 'returned' ? '修改后重新提交' : '提交课程设计')}}
+      </view>
+    </view>
+  </block>
+
+</view>

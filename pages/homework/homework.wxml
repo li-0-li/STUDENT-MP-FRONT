@@ -27,7 +27,7 @@
     <view wx:for="{{list}}" wx:key="id" class="card"
           bindtap="goDetail" data-url="{{item.url}}">
       <view class="between">
-        <view class="hw-title">{{item.kind === '实验' ? '🧪 ' : '📝 '}}{{item.title}}</view>
+        <view class="hw-title">{{item.kind === '课程设计' ? '📐 ' : (item.kind === '实验' ? '🧪 ' : '📝 ')}}{{item.title}}</view>
         <view class="badge {{item.badge}}">{{item.statusText}}</view>
       </view>
       <view class="small muted mt8">{{item.courseName}} · {{item.meta}}</view>

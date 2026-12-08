@@ -54,7 +54,10 @@
 
   <view class="section-title task-head">
     <text>我的任务</text>
-    <text class="small link" bindtap="go" data-url="/pages/homework/homework">查看全部 →</text>
+    <view class="task-head-links">
+      <text class="small link" bindtap="go" data-url="/pages/course-design/course-design">课程设计</text>
+      <text class="small link" bindtap="go" data-url="/pages/homework/homework">查看全部 →</text>
+    </view>
   </view>
   <!-- 外层边框容器（2026-11-24）：与 .card 同款描边/圆角，浅色不突兀，rpx 自适应各屏；
        内部为独立卡片形态（每条待办一张固定大小卡片，外层可滚动），底部「查看全部」 -->

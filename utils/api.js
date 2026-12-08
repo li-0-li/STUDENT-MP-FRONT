@@ -66,6 +66,22 @@ const homeworkApi = {
     request.post('/v1/wrong-records/' + errorId + '/redo', { answer: answer })
 }
 
+/* ===== 课程设计（大作业）—— 教师端 /api/v1/teacher/course-designs/** 的学生侧对接 =====
+   课程设计复用 assignment/submission 表（assign_type='course_design'），但 paper 是 JSON 对象、
+   提交只走教师人工评分，故与学生端普通作业接口完全隔离。 */
+const courseDesignApi = {
+  /** 本人已选课程的已发布课程设计列表：GET /api/v1/course-designs */
+  list: (params) => request.get('/v1/course-designs', params),
+  /** 课程设计详情（背景/任务/要求/交付物/评分细则/模板 + 本人提交摘要） */
+  detail: (designId) => request.get('/v1/course-designs/' + designId),
+  /** 本人最新提交详情（未提交 data=null） */
+  mySubmission: (designId) => request.get('/v1/course-designs/' + designId + '/submission'),
+  /** 提交 / 退回后重交：answers=[{type:'text'|'file',...}] */
+  submit: (designId, data) => request.post('/v1/course-designs/' + designId + '/submissions', data),
+  /** 课程设计附件上传（bizType=RESOURCE，后端返回 objectKey，不落预签名 url） */
+  upload: (filePath) => request.upload('/v1/files/upload', filePath, 'file', { bizType: 'RESOURCE' })
+}
+
 /* ===== 课表（表 3-12，学生专用，走课程模块） ===== */
 const scheduleApi = {
   /** GET /api/v1/courses/my-schedule：当前周次信息 + 全量排课 */
@@ -335,6 +351,7 @@ module.exports = {
   auth: authApi,
   course: courseApi,
   homework: homeworkApi,
+  courseDesign: courseDesignApi,
   schedule: scheduleApi,
   experiment: experimentApi,
   classroom: classroomApi,

@@ -173,6 +173,38 @@ function mapExperiment(t) {
   }
 }
 
+/** 2026-12-08 课程设计（大作业）行 → 卡片视图（与作业/实验统一四页签） */
+function mapCourseDesign(it) {
+  const ms = it.myStatus != null ? String(it.myStatus).toLowerCase() : ''
+  let status, statusText, badge
+  if (!ms || ms === 'not_submitted' || ms === 'draft' || ms === 'returned') {
+    status = 'pending'
+    statusText = ms === 'returned' ? '已退回' : '未提交'
+    badge = ms === 'returned' ? 'badge-error' : 'badge-warning'
+  } else if (ms === 'finished' || ms === 'graded') {
+    status = 'graded'; statusText = '已批改'; badge = 'badge-success'
+  } else if (ms === 'appealing') {
+    status = 'appeal'; statusText = '申诉中'; badge = 'badge-info'
+  } else {
+    status = 'ungraded'; statusText = '待批改'; badge = 'badge-info'
+  }
+  const dl = Date.parse(String(it.deadline || '').replace(/-/g, '/'))
+  return {
+    id: 'cd-' + it.designId,
+    kind: '课程设计',
+    title: it.title || '未命名课程设计',
+    courseId: it.courseId,
+    courseName: it.courseName || '',
+    meta: '截止 ' + (it.deadline || '—') + ' · 满分 ' + (it.totalScore || 100),
+    status, statusText, badge,
+    score: it.score,
+    extra: '', extraWarn: false,
+    _dl: isNaN(dl) ? Infinity : dl,
+    _ended: !isNaN(dl) && dl < Date.now() && it.allowLate !== true,
+    url: '/pages/course-design-detail/course-design-detail?designId=' + it.designId
+  }
+}
+
 Page({
   data: {
     tabs: [],           // [{key,label,active}]
@@ -214,6 +246,13 @@ Page({
       ;(Array.isArray(exps) ? exps : []).forEach((it) => all.push(mapExperiment(it)))
     } catch (e) {
       // request 层已 toast，作业部分照常
+    }
+    // 2026-12-08 课程设计：与作业/实验统一分组，点进独立详情/提交页
+    try {
+      const cds = await api.courseDesign.list({ page: 1, pageSize: 100 })
+      ;(((cds && cds.list) || [])).forEach((it) => all.push(mapCourseDesign(it)))
+    } catch (e) {
+      // request 层已 toast，不影响其它任务
     }
     this.all = all
     // 课程筛选下拉（2026-11-11）：全部 + 我选的各门课程
@@ -263,7 +302,7 @@ Page({
     })
   },
 
-  /** 点击条目 → 作业提交页 / 实验详情页（已批改可查看详情与评语） */
+  /** 点击条目 → 作业提交页 / 实验详情页 / 课程设计详情页（已批改可查看评语） */
   goDetail(e) {
     const url = e.currentTarget.dataset.url
     wx.navigateTo({ url })

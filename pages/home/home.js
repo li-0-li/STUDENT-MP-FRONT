@@ -207,6 +207,35 @@ Page({
     } catch (e) {
       // request 层已 toast，作业部分照常
     }
+    // 2026-12-08 课程设计（大作业）：与作业同口径，只收未提交/已退回的待办项。
+    // 课程设计复用 assignment/submission 表但走教师人工评分，入口跳独立详情页。
+    try {
+      const cds = await api.courseDesign.list({ page: 1, pageSize: 200 })
+      ;(((cds && cds.list) || [])).forEach((it) => {
+        const dl = parseTime(it.deadline)
+        if (!dl) return
+        const overdue = dl < now
+        if (overdue && it.allowLate !== true) return
+        const st = it.myStatus != null ? String(it.myStatus).toLowerCase() : ''
+        if (st && st !== 'not_submitted' && st !== 'draft' && st !== 'returned') return
+        const status = st === 'returned' ? '已退回' : '未提交'
+        items.push({
+          id: 'cd-' + it.designId,
+          type: '课程设计',
+          title: it.title,
+          courseName: it.courseName || '',
+          publish: null,
+          _dl: dl.getTime(),
+          _overdue: overdue,
+          deadline: '截止 ' + String(it.deadline || '').replace('T', ' ').slice(0, 16) + overText(dl, it.allowLate === true),
+          status,
+          badge: st === 'returned' ? 'badge-error' : 'badge-warning',
+          url: '/pages/course-design-detail/course-design-detail?designId=' + it.designId
+        })
+      })
+    } catch (e) {
+      // request 层已 toast，不影响其它任务
+    }
 
     // 排序（2026-11-24 单一待办口径）：已过截止（可补交）在上、截止越早越上
     items.sort((a, b) => {

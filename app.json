@@ -12,6 +12,8 @@
     "pages/course-weeks/course-weeks",
     "pages/homework/homework",
     "pages/submission/submission",
+    "pages/course-design/course-design",
+    "pages/course-design-detail/course-design-detail",
     "pages/analytics/analytics",
     "pages/live/live",
     "pages/live-quiz-answer/live-quiz-answer",
