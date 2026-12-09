@@ -1,20 +1,28 @@
 <!-- AI 答疑 —— 原型：ui-prototype/mp/app-ai.html -->
 <!-- 数据：qa/ask + qa/{qaId}/feedback + courses + users/me（真实接口） -->
 <view class="page chat-wrap">
-  <!-- 知识库范围提示 + 课程知识库选择 / 历史会话 / 清空会话 -->
+  <!-- 二级筛选：学期 → 课程知识库；另有历史会话 / 清空会话 -->
   <view class="kb-bar">
-    <picker
-      class="kb-picker"
-      mode="selector"
-      range="{{kbNames}}"
-      value="{{kbIndex}}"
-      bindchange="onKbChange"
-    >
-      <view class="kb-chip">
-        <text class="small">📚 {{kbName}}</text>
-        <text class="kb-caret">▾</text>
-      </view>
-    </picker>
+    <view class="kb-pickers">
+      <picker mode="selector" range="{{termOptions}}" value="{{termIndex}}" bindchange="onTermChange">
+        <view class="kb-chip kb-term">
+          <text class="small">🗓 {{termOptions[termIndex] || '全部'}}</text>
+          <text class="kb-caret">▾</text>
+        </view>
+      </picker>
+      <picker
+        class="kb-picker"
+        mode="selector"
+        range="{{kbNames}}"
+        value="{{kbIndex}}"
+        bindchange="onKbChange"
+      >
+        <view class="kb-chip">
+          <text class="small">📚 {{kbName}}</text>
+          <text class="kb-caret">▾</text>
+        </view>
+      </picker>
+    </view>
     <view class="kb-actions">
       <text class="kb-act" bindtap="goHistory">历史会话</text>
       <text class="kb-act" bindtap="clearSession">清空会话</text>
@@ -49,12 +57,9 @@
             <text class="small">{{item.text}}</text>
           </block>
 
-          <!-- 置信度不足的降级回复 -->
+          <!-- 置信度不足的降级回复（仅展示回答正文，不展示额外提示气泡） -->
           <block wx:elif="{{item.degrade}}">
             <text>{{item.text}}</text>
-            <view class="deg">
-              最高匹配度 {{item.scorePercent}}%，低于可信阈值 60%。平台约定 AI 不做无依据生成，建议换种说法再问，或在「客服」提交给任课教师。
-            </view>
           </block>
 
           <!-- 正常回复 + 引用来源 -->

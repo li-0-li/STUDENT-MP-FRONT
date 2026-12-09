@@ -7,14 +7,21 @@
     <view class="small">学情数据加载中…</view>
   </view>
 
-  <!-- 课程选择：掌握度 / 近六次作业成绩 / AI 建议 全部跟随所选课程 -->
-  <view wx:if="{{!loading && courseNames.length > 0}}" class="card course-picker">
+  <!-- 二级筛选：先学期 → 再课程；掌握度 / 近六次作业成绩 / AI 建议 全部跟随所选课程 -->
+  <view wx:if="{{!loading && termOptions.length > 0}}" class="card course-picker">
     <view class="between">
+      <text class="small muted">学期</text>
+      <picker mode="selector" range="{{termOptions}}" value="{{termIndex}}" bindchange="onTermChange">
+        <view class="picker-value">{{termOptions[termIndex] || '全部'}} ▾</view>
+      </picker>
+    </view>
+    <view wx:if="{{courseNames.length > 0}}" class="between mt12">
       <text class="small muted">当前课程</text>
       <picker mode="selector" range="{{courseNames}}" value="{{courseIndex}}" bindchange="onCourseChange">
         <view class="picker-value">{{courseNames[courseIndex] || '请选择课程'}} ▾</view>
       </picker>
     </view>
+    <view wx:else class="small muted mt12">该学期暂无课程</view>
   </view>
 
   <!-- 学习预警（alerts 中本人的记录） -->

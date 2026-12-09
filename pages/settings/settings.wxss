@@ -1,10 +1,8 @@
 /* 设置页 —— 复用 app.wxss 的 .set-row/.section-title/.btn，仅写本页私有样式 */
 .chevron { color: var(--ink-400); font-size: 30rpx; }
-.logout-btn {
-  /* 撑满一行、文字居中（.btn 已 justify-content:center，text-align 兜底） */
+/* 退出登录：复用 .set-row 卡片框，与其他设置行一样大，仅文字居中标红 */
+.logout-row {
+  justify-content: center;
   margin-top: 32rpx;
-  text-align: center;
   color: var(--error);
-  border-color: #fca5a5;
-  border-radius: 14rpx;
 }

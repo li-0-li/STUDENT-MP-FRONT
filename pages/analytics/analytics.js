@@ -21,6 +21,36 @@ const STATUS_CLASS = {
 // 薄弱判定线，与后端 KpMastery.weak() 一致：<50
 const WEAK_LINE = 50
 
+// 学期口径与 courses.js 保持一致：按首节课开课时间推导（弃用后端 semester 字段）
+function termOf(firstClassTime) {
+  if (!firstClassTime) return ''
+  const d = new Date(String(firstClassTime).replace(' ', 'T'))
+  if (isNaN(d.getTime())) return ''
+  const m = d.getMonth() + 1
+  const y = d.getFullYear()
+  if (m >= 8) return y + '-' + (y + 1) + '学年第一学期'
+  if (m === 1) return (y - 1) + '-' + y + '学年第一学期'
+  return (y - 1) + '-' + y + '学年第二学期'
+}
+
+function buildTermOptions(now) {
+  const d = now || new Date()
+  const m = d.getMonth() + 1
+  let curSy = m >= 8 ? d.getFullYear() : d.getFullYear() - 1
+  let curT = (m >= 8 || m === 1) ? 1 : 2
+  const opts = []
+  let sy = curSy, t = curT
+  for (let i = 0; i < 10; i++) {
+    if (t === 1) { t = 2; sy -= 1 } else { t = 1 }
+  }
+  for (let i = 0; i <= 10; i++) {
+    opts.push(sy + '-' + (sy + 1) + '学年第' + (t === 1 ? '一' : '二') + '学期')
+    if (t === 2) { t = 1; sy += 1 } else { t = 2 }
+  }
+  opts.push('全部')
+  return opts
+}
+
 /** 本周学习时长（秒）→ 可读文案 */
 function formatStudyTime(profile) {
   const sec = profile ? Number(profile.learningTimeSec || 0) : 0
@@ -78,9 +108,12 @@ Page({
     // 近 6 次作业成绩（已批改作业按截止时间排序取后 6 次）
     homework: [],
 
-    // 课程选择：掌握度 / 作业成绩 / AI 建议都按所选课程展示
+    // 二级筛选：先学期 → 再课程；掌握度 / 作业成绩 / AI 建议都按所选课程展示
     // （这三样本来就是按课程算的，混在一起展示拼出来的是一份假画像）
-    courseNames: [],
+    termOptions: [],      // buildTermOptions() 生成，末项为「全部」
+    termIndex: 0,
+    currentTerm: '全部',
+    courseNames: [],      // 当前学期下的课程（随学期联动）
     courseIndex: 0,
 
     // 课程学习进度（GET /v1/profiles/me/courses：三态 + 作业完成率 + 掌握度）
@@ -162,8 +195,9 @@ Page({
         courseList.map((c) => api.ai.profile(c.courseId).catch(() => null))
       )
 
-      this._courseList = courseList
-      this._profiles = profiles
+      // 全量缓存：学期筛选在此之上做子集，刷新时恢复「全部」仍能拿到全部课程
+      this._allCourseList = courseList
+      this._allProfiles = profiles
       this._hwList = hwList
 
       // 默认选中「知识点最全」的那门课（都没有知识点就选第一门）
@@ -176,19 +210,13 @@ Page({
           mainIdx = i
         }
       })
-      // 学生手动切过课程就保持他的选择，别在练习提交后的刷新里把他踢回默认课
-      const keep = this.data.courseIndex
-      const idx = keep >= 0 && keep < courseList.length ? keep : mainIdx
-
-      this.setData({
-        courseNames: courseList.map(function (c) {
-          return c.name || c.courseName || ('课程 ' + c.courseId)
-        }),
-        courseIndex: idx,
-        loading: false
-      })
-
-      this.applyCourse(idx)
+      // 保持手动选过的课程：过滤后索引会变，用 courseId 记住更稳
+      if (!this.recommendCourseId && courseList[mainIdx]) {
+        this.recommendCourseId = courseList[mainIdx].courseId
+      }
+      this.setData({ loading: false })
+      // 首次按「全部」学期铺开；学期→课程二级筛选由 applyTerm 统一处理
+      this.applyTerm()
 
       // 课程作业完成进度单独取：三态由后端按「作业完成情况」判定
       this.loadCourseProgress()
@@ -199,10 +227,56 @@ Page({
     }
   },
 
+  // 学期筛选：按首节课开课时间推导的学期标签过滤课程，构造本学期课程子集
+  // 课程子集与画像子集并行（同索引），applyCourse 直接消费子集，无需改动其逻辑
+  applyTerm() {
+    const termOptions = buildTermOptions()
+    const keepTerm = this.data.currentTerm || '全部'
+    const termIndex = Math.max(0, termOptions.indexOf(keepTerm))
+    const currentTerm = termOptions[termIndex]
+    const all = this._allCourseList || []
+    const profiles = this._allProfiles || []
+    const idxs = []
+    all.forEach((c, i) => {
+      if (currentTerm === '全部' || termOf(c.firstClassTime) === currentTerm) idxs.push(i)
+    })
+    this._courseList = idxs.map((i) => all[i])
+    this._profiles = idxs.map((i) => profiles[i])
+
+    // 保持当前选中课程（若在本学期内），否则取本学期第一门
+    let idx = this._courseList.findIndex((c) => c.courseId === this.recommendCourseId)
+    if (idx < 0) idx = 0
+
+    this.setData({
+      termOptions,
+      termIndex,
+      currentTerm,
+      courseNames: this._courseList.map((c) => c.name || c.courseName || ('课程 ' + c.courseId)),
+      courseIndex: idx
+    })
+
+    if (this._courseList.length) {
+      this.recommendCourseId = this._courseList[idx].courseId
+      this.applyCourse(idx)
+    } else {
+      this.setData({ rank: null, mastery: [], homework: [], stats: [], adviceText: '该学期暂无课程' })
+    }
+  },
+
+  // 切换学期 → 重新筛选课程子集，再铺学情
+  onTermChange(e) {
+    const idx = Number(e.detail.value) || 0
+    const currentTerm = this.data.termOptions[idx]
+    this.setData({ termIndex: idx, currentTerm })
+    this.applyTerm()
+  },
+
   // 切换课程 → 重新铺掌握度 / 作业成绩 / AI 建议
   onCourseChange(e) {
     const idx = Number(e.detail.value) || 0
     this.setData({ courseIndex: idx })
+    const course = this._courseList[idx]
+    if (course) this.recommendCourseId = course.courseId
     this.applyCourse(idx)
   },
 

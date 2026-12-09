@@ -8,17 +8,50 @@
 //       超出每日配额时后端返回 429（request 层已 toast，页面追加失败气泡提示）。
 const api = require('../../utils/api')
 
+// 学期口径与 courses.js / analytics.js 保持一致：按首节课开课时间推导（弃用后端 semester 字段）
+function termOf(firstClassTime) {
+  if (!firstClassTime) return ''
+  const d = new Date(String(firstClassTime).replace(' ', 'T'))
+  if (isNaN(d.getTime())) return ''
+  const m = d.getMonth() + 1
+  const y = d.getFullYear()
+  if (m >= 8) return y + '-' + (y + 1) + '学年第一学期'
+  if (m === 1) return (y - 1) + '-' + y + '学年第一学期'
+  return (y - 1) + '-' + y + '学年第二学期'
+}
+
+function buildTermOptions(now) {
+  const d = now || new Date()
+  const m = d.getMonth() + 1
+  let curSy = m >= 8 ? d.getFullYear() : d.getFullYear() - 1
+  let curT = (m >= 8 || m === 1) ? 1 : 2
+  const opts = []
+  let sy = curSy, t = curT
+  for (let i = 0; i < 10; i++) {
+    if (t === 1) { t = 2; sy -= 1 } else { t = 1 }
+  }
+  for (let i = 0; i <= 10; i++) {
+    opts.push(sy + '-' + (sy + 1) + '学年第' + (t === 1 ? '一' : '二') + '学期')
+    if (t === 2) { t = 1; sy += 1 } else { t = 2 }
+  }
+  opts.push('全部')
+  return opts
+}
+
 // 通用快捷提问（进入页面即可一键发送）
 const QUICK_QUESTIONS = [
-  '本章的重点知识点是什么？',
-  '帮我总结这一章的内容',
-  '给我出几道练习题',
-  '这个知识点有哪些典型例题？'
+  '本课的重点知识点是什么？',
+  '帮我总结这门课的内容',
+  '给我出几道练习题'
 ]
 
 Page({
   data: {
-    courseIds: [],   // 可选课程（知识库检索范围）
+    // 二级筛选：先学期 → 再课程；课程即答疑知识库检索范围
+    termOptions: [],  // buildTermOptions() 生成，末项为「全部」
+    termIndex: 0,
+    currentTerm: '全部',
+    courseIds: [],    // 当前学期下的课程（知识库检索范围）
     kbNames: [],
     kbIndex: 0,       // 当前课程下标
     kbName: '加载中…',
@@ -54,17 +87,10 @@ Page({
         this.setData({ kbName: '未选课', messages: [] })
         return
       }
-      // 历史会话续聊：定位到会话所属课程（找不到则退回第一门）
-      let idx = this.resumeCourseId
-        ? list.findIndex((c) => c.courseId === this.resumeCourseId)
-        : -1
-      if (idx < 0) idx = 0
-      this.setData({
-        courseIds: list.map((c) => c.courseId),
-        kbNames: list.map((c) => c.courseName),
-        kbIndex: idx,
-        kbName: list[idx].courseName
-      })
+      // 全量缓存：学期筛选在此之上做子集
+      this._allCourses = list
+      // 首次铺开：默认「全部」学期，历史会话续聊时定位到会话所属课程
+      this.applyTerm(true)
     } catch (e) {
       // request 层已 toast
       this.setData({ kbName: '课程加载失败' })
@@ -72,6 +98,47 @@ Page({
     }
     if (this.resumeSessionId) this.resumeSession()
     else this.initSession()
+  },
+
+  // 学期筛选：按首节课开课时间推导学期，构造本学期课程子集（课程=知识库范围）
+  // useResume=true 时优先把历史会话所属课程定位出来，切学期时为 false
+  applyTerm(useResume) {
+    const termOptions = buildTermOptions()
+    const keepTerm = this.data.currentTerm || '全部'
+    const termIndex = Math.max(0, termOptions.indexOf(keepTerm))
+    const currentTerm = termOptions[termIndex]
+    const all = this._allCourses || []
+    const list = all.filter((c) => currentTerm === '全部' || termOf(c.firstClassTime) === currentTerm)
+
+    // 定位要选中的课程：续聊会话所属课 → 上次选的课 → 第一门
+    let idx = -1
+    if (useResume && this.resumeCourseId) {
+      idx = list.findIndex((c) => c.courseId === this.resumeCourseId)
+    }
+    if (idx < 0 && this._currentCourseId) {
+      idx = list.findIndex((c) => c.courseId === this._currentCourseId)
+    }
+    if (idx < 0) idx = 0
+
+    this._currentCourseId = list.length ? list[idx].courseId : null
+    this.setData({
+      termOptions,
+      termIndex,
+      currentTerm,
+      courseIds: list.map((c) => c.courseId),
+      kbNames: list.map((c) => c.courseName),
+      kbIndex: idx,
+      kbName: list.length ? list[idx].courseName : '本学期暂无课程'
+    })
+  },
+
+  // 切换学期 → 重新筛选课程，开新会话（切换知识库范围）
+  onTermChange(e) {
+    const idx = Number(e.detail.value)
+    if (isNaN(idx) || !this.data.termOptions[idx]) return
+    this.setData({ termIndex: idx, currentTerm: this.data.termOptions[idx] })
+    this.applyTerm(false)
+    this.initSession()
   },
 
   // 初始化会话（欢迎语，无演示数据）
@@ -127,6 +194,7 @@ Page({
   onKbChange(e) {
     const idx = Number(e.detail.value)
     if (isNaN(idx) || !this.data.courseIds[idx]) return
+    this._currentCourseId = this.data.courseIds[idx]
     this.setData({ kbIndex: idx, kbName: this.data.kbNames[idx] })
     this.initSession()
   },
