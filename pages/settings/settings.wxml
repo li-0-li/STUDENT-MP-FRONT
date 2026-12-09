@@ -28,5 +28,5 @@
     <text>关于平台 <text class="small muted">{{version}}</text></text>
   </view>
 
-  <button class="btn btn-outline logout-btn" bindtap="logout">退出登录</button>
+  <button class="btn btn-outline btn-block logout-btn" bindtap="logout">退出登录</button>
 </view>

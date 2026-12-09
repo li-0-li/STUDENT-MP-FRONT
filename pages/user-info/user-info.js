@@ -61,8 +61,30 @@ Page({
     }
   },
 
-  /** 换头像：选图 → 上传 → 刷新 */
-  changeAvatar() {
+  /** 点头像：微信原生底部操作列表（查看头像 / 从相册选择） */
+  onAvatarTap() {
+    wx.showActionSheet({
+      itemList: ['查看头像', '从相册选择'],
+      success: (res) => {
+        if (res.tapIndex === 0) {
+          // 查看头像：全屏放大当前头像
+          if (!this.data.avatarSrc) {
+            wx.showToast({ title: '暂无头像', icon: 'none' })
+            return
+          }
+          wx.previewImage({ current: this.data.avatarSrc, urls: [this.data.avatarSrc] })
+        } else if (res.tapIndex === 1) {
+          // 从相册选择：选图 → 上传 → 刷新
+          this.chooseFromAlbum()
+        }
+        // 其余情况（用户取消）不处理
+      },
+      fail: () => { /* 用户取消，无操作 */ }
+    })
+  },
+
+  /** 从相册选图 → 上传 → 刷新头像 */
+  chooseFromAlbum() {
     wx.chooseMedia({
       count: 1,
       mediaType: ['image'],

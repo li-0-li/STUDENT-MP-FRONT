@@ -16,9 +16,7 @@ Page({
     loading: true,
     user: {
       name: '',
-      avatarUrl: '',
-      subtitle: '',   // 班级 · 学号 xxx
-      school: ''
+      avatarUrl: ''
     },
     stats: [
       { num: '-', label: '已选课程' },
@@ -53,9 +51,7 @@ Page({
         loading: false,
         user: {
           name,
-          avatarUrl: avatarUrl(u.avatar),
-          subtitle: [u.className, u.userNo ? '学号 ' + u.userNo : ''].filter(Boolean).join(' · '),
-          school: u.schoolName || ''
+          avatarUrl: avatarUrl(u.avatar)
         }
       })
     } catch (e) {

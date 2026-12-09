@@ -7,8 +7,6 @@
       <view wx:else class="avatar avatar-lg">{{user.name[0]}}</view>
       <view class="flex1">
         <text class="name">{{user.name}}</text>
-        <view class="small muted mt4">{{user.subtitle}}</view>
-        <view wx:if="{{user.school}}" class="small muted">{{user.school}}</view>
       </view>
       <text class="chevron">›</text>
     </view>

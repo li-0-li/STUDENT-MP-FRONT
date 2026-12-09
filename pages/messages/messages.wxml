@@ -14,7 +14,7 @@
         <view wx:if="{{chatUnread}}" class="pill-dot">{{chatUnread > 99 ? '99+' : chatUnread}}</view>
       </view>
     </view>
-    <view wx:if="{{tab === 'chat' && !chatOpen}}" class="fab-top" bindtap="fabTap">＋</view>
+    <view wx:if="{{!chatOpen}}" class="fab-top" bindtap="fabTap">＋</view>
   </view>
 
   <!-- ① 通知：按课程分组的「文件夹」，点击进入该课程通告子页（course-notice） -->
