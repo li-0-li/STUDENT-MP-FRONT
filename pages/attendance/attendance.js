@@ -8,7 +8,7 @@ const api = require('../../utils/api')
 
 const DEFAULT_SESSION_ID = 9001
 
-const WAY_TEXT = { qr: '扫码签到', location: '定位签到', photo: '拍照签到', numeric: '数字口令', manual: '手动点名' }
+const WAY_TEXT = { qr: '扫码签到', photo: '拍照签到', numeric: '数字口令', manual: '手动点名' }
 
 /** '2026-10-08T17:01:11' → '17:01' */
 function hmOf(iso) { return (iso || '').slice(11, 16) }
@@ -36,13 +36,12 @@ Page({
     // 签到方式列表（open 由 signinTask.signTypes 实时决定）
     ways: [
       { key: 'qr', icon: '🔍', nm: '扫码签到', ds: '对准课堂二维码', open: false },
-      { key: 'location', icon: '📍', nm: '定位签到', ds: '教室内自动定位', open: false },
       { key: 'photo', icon: '📷', nm: '拍照签到', ds: '活体人脸核验', open: false },
       { key: 'numeric', icon: '#️⃣', nm: '数字口令', ds: '输入 6 位口令', open: false },
       { key: 'manual', icon: '✋', nm: '手动点名', ds: '请老师标记', open: false }
     ],
     openWays: '',       // 教师本次已开启方式名（提示条）
-    modal: '',          // 当前弹层：location / photo / numeric / manual
+    modal: '',          // 当前弹层：photo / numeric / manual
     // 我的出勤统计：后端无考勤汇总接口（仅 signinState 提供单次课堂数据），保留静态演示值
     stats: [
       { key: 'attend', label: '出勤', num: 26, cls: 'stat-ok' },
@@ -188,23 +187,7 @@ Page({
         that.doSign('qr', res.result, '', '扫码签到')
       },
       fail() {
-        // 用户取消扫码 / 相机权限未开
-        wx.showToast({ title: '已取消扫码', icon: 'none' })
-      }
-    })
-  },
-
-  // 定位签到：取当前坐标随 meta 上报（围栏校验由后端执行）；取不到定位时仍提交（坐标为空）
-  locate() {
-    const that = this
-    wx.getLocation({
-      type: 'gcj02',
-      success(res) {
-        that.doSign('location', '', JSON.stringify({ longitude: res.longitude, latitude: res.latitude }), '定位签到')
-      },
-      fail() {
-        wx.showToast({ title: '定位获取失败，本次未记录坐标', icon: 'none' })
-        that.doSign('location', '', '', '定位签到')
+        wx.showToast({ title: '签到失败', icon: 'none' })
       }
     })
   },

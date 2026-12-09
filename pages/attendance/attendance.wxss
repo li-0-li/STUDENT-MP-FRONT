@@ -102,29 +102,6 @@
 }
 .modal-f .btn { flex: 1; }
 
-/* 定位签到：地理围栏占位（原型 .fence） */
-.fence {
-  height: 280rpx;
-  border-radius: 24rpx;
-  background: linear-gradient(135deg, #e0f2fe, #ecfeff);
-  border: 1rpx solid #bae6fd;
-  position: relative;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  color: var(--ink-600);
-}
-.fence-pin {
-  position: absolute;
-  width: 34rpx;
-  height: 34rpx;
-  border-radius: 50% 50% 50% 0;
-  background: var(--error);
-  transform: rotate(-45deg);
-  box-shadow: 0 0 0 12rpx rgba(220, 38, 38, 0.18);
-}
-.fence-tip { position: relative; z-index: 2; }
-
 /* 拍照签到：取景框占位（原型 .cam） */
 .cam {
   aspect-ratio: 4 / 3;

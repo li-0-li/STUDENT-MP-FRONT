@@ -75,24 +75,6 @@
   </view>
 </view>
 
-<!-- 定位签到弹层 -->
-<view wx:if="{{modal === 'location'}}" class="mask" bindtap="closeModal">
-  <view class="modal" catchtap="noop">
-    <view class="modal-h"><text class="strong">定位签到</text><text class="modal-x" bindtap="closeModal">✕</text></view>
-    <view class="modal-b">
-      <view class="fence">
-        <view class="fence-pin"></view>
-        <view class="small fence-tip">明德楼 302 · 半径 50m 内有效</view>
-      </view>
-      <view class="small muted mt12">点击获取当前位置，系统校验是否在教室地理围栏内。</view>
-    </view>
-    <view class="modal-f">
-      <view class="btn btn-outline" bindtap="closeModal">取消</view>
-      <view class="btn btn-primary" bindtap="locate">📍 获取定位</view>
-    </view>
-  </view>
-</view>
-
 <!-- 拍照签到弹层 -->
 <view wx:if="{{modal === 'photo'}}" class="mask" bindtap="closeModal">
   <view class="modal" catchtap="noop">

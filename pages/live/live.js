@@ -1,11 +1,11 @@
 ﻿// 实时课堂（2026-10-29 改版：删投屏/直播/课堂互动，保留在线人数；新增导航「课堂/随堂测试」）
 // 结构：课堂状态卡 → 导航（课堂 | 随堂测试[红点]）
-//   课堂 tab：在线人数 + 签到按钮（教师发布签到显红点；五种方式）+ 花名册（只读，10s 轮询自动刷新）
+//   课堂 tab：在线人数 + 签到按钮（教师发布签到显红点；四种方式）+ 花名册（只读，10s 轮询自动刷新）
 //   随堂测试 tab：当前测试信息 + 开始测试；未发布时空态 + 查看历史测试
 // 接入：
 //   current 当前课堂发现（GET /sessions/current）→ 按学生选课解析「现在该上哪节课」
 //   enter 进入课堂（表 3-13）→ signinState 签到状态（8s 轮询，驱动签到红点与在线人数）
-//   signin 课堂签到（表 3-14，支持 numeric 课程码/qr 二维码/location 位置/photo 拍照/gesture 手势）
+//   signin 课堂签到（表 3-14，支持 numeric 课程码/qr 二维码/photo 拍照/gesture 手势）
 //   stuRoster 学生花名册；quizCurrent 随堂测试当前状态（驱动测试红点）
 // 注：URL 可显式传 sessionId 覆盖（调试口）；未传时按当前进行中的课堂解析，无课显示空态
 const api = require('../../utils/api')
@@ -15,26 +15,23 @@ const STATE_POLL = 8000    // 签到状态 + 测试状态轮询间隔
 const ROSTER_POLL = 10000  // 花名册轮询间隔（教师加分/标迟到后自动刷新）
 
 // 教师可能开启的签到方式，label 为学生端文案。
-// 历史上存在两套命名（教师发布端 code/scan/geofence 与学生端 numeric/qr/location），全部兼容。
+// 历史上存在两套命名（教师发布端 code/scan 与学生端 numeric/qr），全部兼容。
+// 注：定位签到（location/geofence）已下线，教师若仍发布该类型会被下方 filter 过滤，提示「未发布任何签到」。
 const SIGN_WAYS = {
   numeric: '课程码签到',
   code: '课程码签到',
   qr: '二维码签到',
   scan: '二维码签到',
-  location: '位置签到',
-  geofence: '位置签到',
   photo: '拍照签到',
   gesture: '手势签到'
 }
 
-// 教师命名 → 学生端子流程（numeric=输码 / qr=扫码 / location=定位 / photo=拍照 / gesture=手势）
+// 教师命名 → 学生端子流程（numeric=输码 / qr=扫码 / photo=拍照 / gesture=手势）
 const WAY_FLOW = {
   numeric: 'numeric',
   code: 'numeric',
   qr: 'qr',
   scan: 'qr',
-  location: 'location',
-  geofence: 'location',
   photo: 'photo',
   gesture: 'gesture'
 }
@@ -1342,15 +1339,7 @@ Page({
     } else if (flow === 'qr') {
       wx.scanCode({
         success: (res) => this.doSign(key, { value: res.result || '' }),
-        fail: () => { /* 用户取消扫码 */ }
-      })
-    } else if (flow === 'location') {
-      wx.getLocation({
-        type: 'gcj02',
-        success: (res) => this.doSign(key, {
-          meta: JSON.stringify({ lat: res.latitude, lng: res.longitude })
-        }),
-        fail: () => wx.showToast({ title: '获取定位失败，请检查定位权限', icon: 'none' })
+        fail: () => wx.showToast({ title: '签到失败', icon: 'none' })
       })
     } else if (flow === 'photo') {
       wx.chooseMedia({
