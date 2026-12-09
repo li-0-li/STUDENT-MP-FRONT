@@ -1,7 +1,10 @@
 /* 设置页 —— 复用 app.wxss 的 .set-row/.section-title/.btn，仅写本页私有样式 */
 .chevron { color: var(--ink-400); font-size: 30rpx; }
 .logout-btn {
-  margin-top: 32rpx;
+  /* 居中：按钮自身水平居中，不再 btn-block 撑满整行；文字居中沿用 .btn 的 justify-content */
+  display: flex;
+  width: 60%;
+  margin: 32rpx auto 0;
   color: var(--error);
   border-color: #fca5a5;
   border-radius: 14rpx;

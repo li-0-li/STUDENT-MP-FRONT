@@ -45,6 +45,4 @@
     </view>
   </view>
 
-  <!-- 退出登录 -->
-  <button class="btn btn-outline btn-block logout-btn" bindtap="logout">退出登录</button>
 </view>

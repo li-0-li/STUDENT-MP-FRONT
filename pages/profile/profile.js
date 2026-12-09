@@ -3,7 +3,6 @@
 // 接入：api.user.me（表 2-14 当前用户信息）；学习统计取自
 //   api.course.listMine（表 3-1 已选课程数）+ api.homework.list（表 3-5 已交作业/平均分）
 const api = require('../../utils/api')
-const auth = require('../../utils/auth')
 const { FILE_BASE_URL } = require('../../utils/config')
 
 // 头像地址：相对路径（如 /files/avatar/xx.png）拼静态文件根地址
@@ -101,18 +100,5 @@ Page({
       settings: '/pages/settings/settings'
     }
     if (urls[key]) wx.navigateTo({ url: urls[key] })
-  },
-
-  // 退出登录：清 token 后回登录页
-  logout() {
-    wx.showModal({
-      title: '退出登录',
-      content: '确定要退出当前账号吗？',
-      success: (res) => {
-        if (!res.confirm) return
-        auth.clear()
-        wx.reLaunch({ url: '/pages/login/login' })
-      }
-    })
   }
 })

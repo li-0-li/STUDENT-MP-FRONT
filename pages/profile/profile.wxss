@@ -5,9 +5,3 @@
 .entry-icon { font-size: 30rpx; margin-right: 4rpx; }
 .chevron { color: var(--ink-400); font-size: 30rpx; }
 .stat-cell { display: block; }
-.logout-btn {
-  margin-top: 32rpx;
-  color: var(--error);
-  border-color: #fca5a5;
-  border-radius: 14rpx;
-}
