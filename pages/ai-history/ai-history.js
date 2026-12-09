@@ -3,7 +3,7 @@
 //   api.ai.qaSessions        —— GET /api/v1/qa/sessions?courseId=（按 session_id 聚合，最近在前）
 //   api.ai.qaSessionMessages —— GET /api/v1/qa/sessions/{sessionId}/messages?courseId=（正序问答对）
 //   api.ai.qaSessionDelete   —— DELETE /api/v1/qa/sessions/{sessionId}?courseId=（删除整条会话）
-// 交互：会话列表 → 点击某条会话展开该会话的问答明细（本页内切换，返回键回到列表）。
+// 交互：会话列表 → 点击某条会话跳回 AI 答疑页，载入该会话问答并可继续对话（2026-12-09 改为续聊）。
 // 注意：接口出参为下划线风格（first_question / qa_count / last_time / hit_knowledge）。
 const api = require('../../utils/api')
 
@@ -16,12 +16,7 @@ Page({
   data: {
     courseName: '',
     sessions: [],      // [{sessionId, firstQuestion, qaCount, lastTime}]
-    loading: true,
-    // 明细视图状态（view=detail 时渲染）
-    view: 'list',      // list | detail
-    detailTitle: '',
-    detailSessionId: '',
-    messages: []       // [{question, answer, refs, hit, time}]
+    loading: true
   },
 
   onLoad(options) {
@@ -57,43 +52,18 @@ Page({
     }
   },
 
-  // 打开某条会话的问答明细
-  async openSession(e) {
+  // 点击会话：跳回 AI 答疑页，载入该会话问答并继续对话
+  openSession(e) {
     const sessionId = e.currentTarget.dataset.id
     if (!sessionId) return
-    // 明细视图「删除该会话」按钮用（wxml 需从 data 取 sessionId）
-    this.setData({ view: 'detail', detailTitle: '', messages: [], loading: true, detailSessionId: sessionId })
-    try {
-      const rows = await api.ai.qaSessionMessages(sessionId, this.courseId)
-      const msgs = (Array.isArray(rows) ? rows : []).map((it) => {
-        // citations 为后端落库的 JSON 字符串（可能为 "[]" 或解析失败），拼成一段文案
-        let refs = ''
-        try {
-          const arr = JSON.parse(it.citations || '[]')
-          refs = (Array.isArray(arr) ? arr : [])
-            .map((c) => '《' + (c.sourceFile || '课程资料') + '》' + (c.locator ? ' · ' + c.locator : ''))
-            .join('；')
-        } catch (err) { /* 旧记录格式不一致时忽略引用 */ }
-        return {
-          question: it.question || '',
-          answer: it.answer || '',
-          refs,
-          hit: it.hit_knowledge === 1 || it.hit_knowledge === true,
-          time: fmtTime(it.create_time)
-        }
-      })
-      this.setData({
-        detailTitle: msgs.length ? msgs[0].question : '（空会话）',
-        messages: msgs,
-        loading: false
-      })
-    } catch (e) {
-      // request 层已 toast（含「会话不存在」404）
-      this.setData({ loading: false })
-    }
+    wx.navigateTo({
+      url: '/pages/ai/ai?sessionId=' + encodeURIComponent(sessionId)
+        + '&courseId=' + this.courseId
+        + '&courseName=' + encodeURIComponent(this.data.courseName || '')
+    })
   },
 
-  // 删除一条会话（列表卡片 / 明细视图均可触发；catchtap 防止冒泡到 openSession）
+  // 删除一条会话（列表卡片触发；catchtap 防止冒泡到 openSession）
   deleteSession(e) {
     const sessionId = e.currentTarget.dataset.id
     if (!sessionId) return
@@ -106,8 +76,6 @@ Page({
         api.ai.qaSessionDelete(sessionId, this.courseId)
           .then(() => {
             wx.showToast({ title: '已删除', icon: 'success' })
-            // 若正在看这条会话的明细，先回列表再刷新
-            if (this.data.view === 'detail') this.backToList()
             this.loadSessions()
           })
           .catch(() => {
@@ -115,10 +83,5 @@ Page({
           })
       }
     })
-  },
-
-  // 明细 → 返回列表（自定义返回按钮；系统返回键直接退出页面也可）
-  backToList() {
-    this.setData({ view: 'list', messages: [], detailTitle: '', detailSessionId: '' })
   }
 })

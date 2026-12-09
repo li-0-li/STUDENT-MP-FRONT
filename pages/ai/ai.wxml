@@ -20,7 +20,6 @@
       <text class="kb-act" bindtap="clearSession">清空会话</text>
     </view>
   </view>
-  <view class="kb-tip small muted">知识库范围：{{kbName}} · 回答仅基于课程资源生成</view>
 
   <!-- 消息列表 -->
   <scroll-view class="chat-scroll" scroll-y scroll-into-view="{{scrollIntoView}}" scroll-with-animation>

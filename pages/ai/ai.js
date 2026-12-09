@@ -29,9 +29,13 @@ Page({
     avatarChar: '我'   // 当前用户昵称首字
   },
 
-  onLoad() {
+  onLoad(options) {
     this.sessionId = 'mp-' + Date.now() // 同一次连续追问共用
     this.asking = false                 // 思考中防重复发送
+    // 从历史会话跳入续聊：暂存会话 ID 与课程，课程加载完后恢复该会话问答
+    const o = options || {}
+    this.resumeSessionId = o.sessionId ? decodeURIComponent(o.sessionId) : ''
+    this.resumeCourseId = Number(o.courseId || 0) || null
     this.loadCourses()
     api.user.me()
       .then((me) => {
@@ -50,18 +54,24 @@ Page({
         this.setData({ kbName: '未选课', messages: [] })
         return
       }
+      // 历史会话续聊：定位到会话所属课程（找不到则退回第一门）
+      let idx = this.resumeCourseId
+        ? list.findIndex((c) => c.courseId === this.resumeCourseId)
+        : -1
+      if (idx < 0) idx = 0
       this.setData({
         courseIds: list.map((c) => c.courseId),
         kbNames: list.map((c) => c.courseName),
-        kbIndex: 0,
-        kbName: list[0].courseName
+        kbIndex: idx,
+        kbName: list[idx].courseName
       })
     } catch (e) {
       // request 层已 toast
       this.setData({ kbName: '课程加载失败' })
       return
     }
-    this.initSession()
+    if (this.resumeSessionId) this.resumeSession()
+    else this.initSession()
   },
 
   // 初始化会话（欢迎语，无演示数据）
@@ -73,6 +83,44 @@ Page({
       scrollIntoView: ''
     })
     this.scrollToBottom()
+  },
+
+  // 从历史会话跳入：载入该会话问答，续接对话（sessionId 用历史 ID，后续提问落回同一会话）
+  async resumeSession() {
+    const sessionId = this.resumeSessionId
+    const courseId = this.data.courseIds[this.data.kbIndex]
+    if (!sessionId || !courseId) { this.initSession(); return }
+    try {
+      const rows = await api.ai.qaSessionMessages(sessionId, courseId)
+      const msgs = []
+      ;(Array.isArray(rows) ? rows : []).forEach((it) => {
+        msgs.push({ role: 'user', text: it.question || '' })
+        let refs = ''
+        try {
+          const arr = JSON.parse(it.citations || '[]')
+          refs = (Array.isArray(arr) ? arr : [])
+            .map((c) => '《' + (c.sourceFile || '课程资料') + '》' + (c.locator ? ' · ' + c.locator : ''))
+            .join('；')
+        } catch (err) { /* 旧记录格式不一致时忽略引用 */ }
+        const fb = it.feedback || ''
+        msgs.push({
+          role: 'ai',
+          text: it.answer || '',
+          refs,
+          qaId: it.qa_id || null,
+          feedback: (fb === 'useful' || fb === 'useless') ? fb : ''
+        })
+      })
+      this.sessionId = sessionId // 关键：续聊沿用历史会话 ID
+      this.setData({ messages: msgs.length ? msgs : [
+        { role: 'ai', text: '这条会话暂时没有问答记录，可以直接提问。' }
+      ] })
+      this.scrollToBottom()
+    } catch (e) {
+      // request 层已 toast（含 404）；恢复失败退回新会话，不影响正常使用
+      this.sessionId = 'mp-' + Date.now()
+      this.initSession()
+    }
   },
 
   // 切换课程知识库（picker）

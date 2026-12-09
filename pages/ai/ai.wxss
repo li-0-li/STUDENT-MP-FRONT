@@ -31,11 +31,6 @@
 .kb-actions { display: flex; gap: 24rpx; }
 .kb-act { font-size: 24rpx; color: var(--ink-500); }
 
-/* 知识库范围提示 */
-.kb-tip {
-  padding: 0 24rpx 8rpx;
-}
-
 /* 消息列表 */
 .chat-scroll {
   flex: 1;
@@ -106,8 +101,8 @@
   border-top: 1rpx solid var(--border);
   box-sizing: border-box;
 }
-.input-round { border-radius: 999rpx; }
-.btn-round { border-radius: 999rpx; flex: none; padding: 0 36rpx; }
+.input-round { flex: 1; min-width: 0; border-radius: 999rpx; }
+.btn-round { flex: 0 0 20%; width: 20%; min-width: 0; padding: 0; box-sizing: border-box; border-radius: 999rpx; }
 
 /* 快捷问题（横向滚动胶囊） */
 .quick-wrap {
