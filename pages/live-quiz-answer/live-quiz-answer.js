@@ -1,13 +1,11 @@
 // 随堂测试 · 作答卷（2026-10-29）
-// 用法：?quizId=x            正常作答（提交后 redirectTo 答题情况页）
-//      ?quizId=x&readonly=1  只读浏览（历史测试里「未参加测试」的查看详情；无提交按钮）
+// 用法：?quizId=x 正常作答（提交后 redirectTo 答题情况页）
 // 接入：quizSheet 作答卷（不带标准答案）→ quizSubmit 提交（后端客观题规则判分）
 const api = require('../../utils/api')
 
 Page({
   data: {
     quizId: null,
-    readonly: false,
     loading: true,
     title: '',
     deadline: '',
@@ -18,8 +16,7 @@ Page({
 
   onLoad(options) {
     const quizId = Number(options.quizId || 0)
-    const readonly = options.readonly === '1'
-    this.setData({ quizId, readonly, courseId: options.courseId || '' })
+    this.setData({ quizId })
     if (options.title) {
       wx.setNavigationBarTitle({ title: decodeURIComponent(options.title) })
     }
@@ -29,11 +26,9 @@ Page({
   async loadSheet() {
     try {
       const s = await api.classroom.quizSheet(this.data.quizId)
-      // 已提交的（未带 readonly 进来）直接跳答题情况页
-      if (s.submitted && !this.data.readonly) {
-        // 带上 courseId：结果页「历史测试」按钮依赖它，丢失会跳到空参数列表
-        wx.redirectTo({ url: '/pages/live-quiz-result/live-quiz-result?quizId=' + this.data.quizId
-          + (this.data.courseId ? '&courseId=' + this.data.courseId : '') })
+      // 已提交的直接跳答题情况页
+      if (s.submitted) {
+        wx.redirectTo({ url: '/pages/live-quiz-result/live-quiz-result?quizId=' + this.data.quizId })
         return
       }
       const questions = (s.questions || []).map((q) => ({
@@ -73,7 +68,6 @@ Page({
 
   // 选择答案：single/judge 单选直接记录；multi 多选 → 点选/取消切换 sel 标记
   pick(e) {
-    if (this.data.readonly) return
     const idx = Number(e.currentTarget.dataset.idx)
     const key = e.currentTarget.dataset.key
     const q = this.data.questions[idx]
@@ -96,14 +90,13 @@ Page({
 
   // 文本作答（填空/简答等无选项题型）
   typeAnswer(e) {
-    if (this.data.readonly) return
     const idx = Number(e.currentTarget.dataset.idx)
     this.setData({ ['questions[' + idx + '].picked']: e.detail.value })
   },
 
   // 提交测试 → 跳答题情况页
   async submit() {
-    if (this.data.readonly || this.data.submitting) return
+    if (this.data.submitting) return
     const questions = this.data.questions
     // 未作答判定：选项题看是否选了（multi 看数组长度）；文本题看是否输入
     const unanswered = questions.filter((q) =>
@@ -119,7 +112,7 @@ Page({
         }))
       })
         .then(() => {
-          wx.redirectTo({ url: '/pages/live-quiz-result/live-quiz-result?quizId=' + this.data.quizId + '&courseId=' + (this.data.courseId || '') })
+          wx.redirectTo({ url: '/pages/live-quiz-result/live-quiz-result?quizId=' + this.data.quizId })
         })
         .catch(() => {
           // request 层已 toast（截止 422 / 重复提交 409）

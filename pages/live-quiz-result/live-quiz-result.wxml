@@ -1,5 +1,5 @@
 <!-- 随堂测试 · 答题情况：成绩 hero（渐变深底）+ 逐题 chips 网格
-     2026-11-25 UI 重设计；data 绑定与事件（goDetail/goFirstDetail/goHistory）不变 -->
+     2026-11-25 UI 重设计；data 绑定与事件（goDetail/goFirstDetail）不变 -->
 <view class="page">
   <view wx:if="{{loading}}" class="card"><view class="empty"><view class="empty-icon">⏳</view>加载中…</view></view>
 
@@ -29,7 +29,6 @@
     <!-- 操作区（全局按钮体系） -->
     <view class="res-actions">
       <view class="btn btn-primary btn-block" bindtap="goFirstDetail">查看逐题解析</view>
-      <view class="res-history-link" bindtap="goHistory">历史测试 ›</view>
     </view>
   </block>
 </view>

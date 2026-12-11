@@ -127,12 +127,11 @@ const classroomApi = {
   sendMessage: (sessionId, data) => request.post('/v1/sessions/' + sessionId + '/messages', data),
   /** 学生花名册（只读，2026-10-29）：GET /api/v1/sessions/{sessionId}/stu-roster */
   stuRoster: (sessionId, page, pageSize) => request.get('/v1/sessions/' + sessionId + '/stu-roster', { page: page || 1, pageSize: pageSize || 50 }),
-  /** 随堂测试（2026-10-29）：当前测试 / 作答卷 / 提交 / 答题情况 / 历史列表 */
+  /** 随堂测试（2026-10-29）：当前测试 / 作答卷 / 提交 / 答题情况 */
   quizCurrent: (sessionId) => request.get('/v1/sessions/' + sessionId + '/quiz/current'),
   quizSheet: (quizId) => request.get('/v1/quiz/' + quizId + '/questions'),
   quizSubmit: (quizId, data) => request.post('/v1/quiz/' + quizId + '/submit', data),
   quizResult: (quizId) => request.get('/v1/quiz/' + quizId + '/my-result'),
-  courseQuizzes: (courseId) => request.get('/v1/courses/' + courseId + '/quizzes'),
   /** 实时画布（2026-11-16）：舞台状态快照 {slide, playback, strokes[], rev, digest}（student-pc 模块 REST，同单体） */
   liveStage: (sessionId) => request.get('/v1/stu/live/sessions/' + sessionId + '/stage'),
   /** 实时画布：课件列表（resourceId → previewUrl 定位底图） */

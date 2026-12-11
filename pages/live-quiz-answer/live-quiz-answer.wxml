@@ -1,6 +1,6 @@
-<!-- 随堂测试 · 作答卷（readonly=1 时只读浏览，无提交按钮）
+<!-- 随堂测试 · 作答卷
      2026-11-25 UI 重设计：任务头卡 + 题号/题型徽标 + 选中态✓ + 吸底提交条；data 绑定与事件不变 -->
-<view class="page {{!readonly ? 'has-submitbar' : ''}}">
+<view class="page has-submitbar">
   <view wx:if="{{loading}}" class="card"><view class="empty"><view class="empty-icon">⏳</view>加载中…</view></view>
 
   <block wx:else>
@@ -33,13 +33,12 @@
 
       <!-- 无选项题型（填空/简答）→ 文本作答 -->
       <textarea wx:else class="quiz-textarea" value="{{item.picked}}"
-        bindinput="typeAnswer" data-idx="{{qi}}" disabled="{{readonly}}"
-        placeholder="{{readonly ? '（未作答）' : '输入你的答案'}}" maxlength="500" auto-height />
+        bindinput="typeAnswer" data-idx="{{qi}}"
+        placeholder="输入你的答案" maxlength="500" auto-height />
     </view>
 
-    <view wx:if="{{!readonly}}" class="quiz-submitbar">
+    <view class="quiz-submitbar">
       <view class="btn btn-primary btn-block" bindtap="submit">{{submitting ? '提交中…' : '提交测试'}}</view>
     </view>
-    <view wx:else class="empty">— 仅浏览，无作答权限 —</view>
   </block>
 </view>

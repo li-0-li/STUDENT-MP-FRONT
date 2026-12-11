@@ -39,17 +39,10 @@
 .res-demo { width: 28rpx; height: 28rpx; border-radius: 8rpx; }
 .res-legend { display: flex; gap: 48rpx; margin-top: 24rpx; }
 
-/* 操作区：主操作 teal 实底，次操作降级为文字链 */
+/* 操作区：主操作 teal 实底（2026-12-11 移除历史测试文字链） */
 .res-actions {
   margin: 8rpx 24rpx 0;
   display: flex;
   flex-direction: column;
   gap: 16rpx;
-}
-.res-history-link {
-  text-align: center;
-  color: var(--brand-600);
-  font-size: 26rpx;
-  font-weight: 600;
-  padding: 12rpx 0;
 }

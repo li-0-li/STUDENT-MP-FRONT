@@ -60,7 +60,7 @@
   line-height: 1.6;
 }
 
-/* 吸底提交条（readonly 不渲染） */
+/* 吸底提交条 */
 .quiz-submitbar {
   position: fixed;
   left: 0; right: 0; bottom: 0;

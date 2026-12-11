@@ -164,11 +164,10 @@
       <view class="small muted mt4">你已提交 · 做对 {{quiz.correctCount}}/{{quiz.total}} 题</view>
       <view class="btn-primary mt16" bindtap="goQuizResult">查看本次答题情况</view>
     </view>
-    <!-- 未发布：空态 + 历史测试 -->
+    <!-- 未发布：空态（2026-12-11 起历史测试入口统一由答题情况页提供） -->
     <view wx:else class="card center empty">
       <view class="empty-icon">📝</view>
       <view class="small muted">教师还未发布任何测试</view>
-      <view class="quiz-history-link" bindtap="goQuizHistory">查看历史测试 ›</view>
     </view>
   </block>
 

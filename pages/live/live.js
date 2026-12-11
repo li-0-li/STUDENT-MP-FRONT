@@ -1,7 +1,7 @@
 ﻿// 实时课堂（2026-10-29 改版：删投屏/直播/课堂互动，保留在线人数；新增导航「课堂/随堂测试」）
 // 结构：课堂状态卡 → 导航（课堂 | 随堂测试[红点]）
 //   课堂 tab：在线人数 + 签到按钮（教师发布签到显红点；四种方式）+ 花名册（只读，10s 轮询自动刷新）
-//   随堂测试 tab：当前测试信息 + 开始测试；未发布时空态 + 查看历史测试
+//   随堂测试 tab：当前测试信息 + 开始测试；未发布时空态（历史测试入口在答题情况页）
 // 接入：
 //   current 当前课堂发现（GET /sessions/current）→ 按学生选课解析「现在该上哪节课」
 //   enter 进入课堂（表 3-13）→ signinState 签到状态（8s 轮询，驱动签到红点与在线人数）
@@ -1422,25 +1422,11 @@ Page({
   goQuiz() {
     const q = this.data.quiz
     if (!q.quizId) return
-    wx.navigateTo({ url: '/pages/live-quiz-answer/live-quiz-answer?quizId=' + q.quizId + '&courseId=' + (q.courseId || '') })
+    wx.navigateTo({ url: '/pages/live-quiz-answer/live-quiz-answer?quizId=' + q.quizId })
   },
 
   /** 已提交过 → 看本次答题情况 */
   goQuizResult() {
-    wx.navigateTo({ url: '/pages/live-quiz-result/live-quiz-result?quizId=' + this.data.quiz.quizId + '&courseId=' + (this.data.quiz.courseId || '') })
-  },
-
-  /** 历史测试列表（该课程全部发布记录，新→旧） */
-  goQuizHistory() {
-    const q = this.data.quiz
-    const courseId = q.courseId
-    if (!courseId) {
-      wx.showToast({ title: '课程信息加载中，请稍候再试', icon: 'none' })
-      return
-    }
-    wx.navigateTo({
-      url: '/pages/live-quiz-history/live-quiz-history?courseId=' + courseId
-        + '&courseName=' + encodeURIComponent(this.data.current.course || '')
-    })
+    wx.navigateTo({ url: '/pages/live-quiz-result/live-quiz-result?quizId=' + this.data.quiz.quizId })
   }
 })
