@@ -42,10 +42,13 @@ if (isDevTools) {
 
 // 4. 语音桥（2026-11-23 过渡方案：live-pusher/live-player 无类目权限期间）
 //    下行 mp3 播放流 + 上行 WS PCM，由本地音频桥进程提供（tools/audio-bridge.js）
+//    2026-12-11：后端地址（DEVTOOLS_BACKEND）与桥地址（BRIDGE_HOST）相互独立——
+//    后端切 local/server 不改变桥地址；开发者工具下桥固定 127.0.0.1:8081，
+//    未运行「启动-音频桥.bat」时开麦会报「语音上行连接失败」。
 const BRIDGE_HOST = isDevTools ? 'http://127.0.0.1:8081' : `http://${LOCAL_IP}:8081`;
 
 // 5. 导出最终地址
 const BASE_URL = `${BASE_HOST}/api`;
 const FILE_BASE_URL = FILE_HOST;
 
-module.exports = { BASE_URL, FILE_BASE_URL, BRIDGE_HOST, VOICE_MODE }
+module.exports = { BASE_URL, FILE_BASE_URL, BRIDGE_HOST, VOICE_MODE, IS_DEVTOOLS: isDevTools }

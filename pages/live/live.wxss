@@ -318,7 +318,7 @@
 }
 .chat-send.off { opacity: 0.4; }
 
-/* 全屏画布覆盖层（2026-11-18）：fixed 铺满，iOS/Android 真机与开发者工具行为一致 */
+/* 全屏画布覆盖层（2026-11-18，2026-12-11 横屏适配）：fixed 铺满；尺寸用 px 避免横屏下 rpx 随屏宽放大 */
 .stage-full {
   position: fixed;
   left: 0; top: 0; right: 0; bottom: 0;
@@ -331,10 +331,10 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 24rpx 30rpx calc(24rpx + env(safe-area-inset-top));
+  padding: 12px 16px calc(12px + env(safe-area-inset-top));
 }
 .stage-full-title {
-  font-size: 26rpx;
+  font-size: 13px;
   color: #e2e8f0;
   min-width: 0;
   overflow: hidden;
@@ -343,8 +343,8 @@
 }
 .stage-full-exit {
   flex-shrink: 0;
-  padding: 10rpx 28rpx;
-  font-size: 26rpx;
+  padding: 5px 14px;
+  font-size: 13px;
   color: #fff;
   background: rgba(255, 255, 255, 0.16);
   border-radius: 999rpx;

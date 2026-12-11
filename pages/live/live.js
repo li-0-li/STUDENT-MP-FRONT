@@ -53,6 +53,16 @@ const STAGE_FRAME_TYPES = ['slide', 'stroke', 'clear', 'snapshot', 'state-reset'
 const STAGE_SLIDE_KEYS = ['resourceId', 'name', 'stepIndex', 'stepNo', 'page', 'index']
 const ANN_FRAME_TYPES = ['annotation', 'courseware_page', 'courseware_open']
 
+/** 页桶 key：与后端 StuPcCastStageState.slideKeyOf 同规则（顺序一致） */
+function slideKeyOf(slide) {
+  if (!slide) return ''
+  let key = ''
+  STAGE_SLIDE_KEYS.forEach((k) => {
+    if (slide[k] !== undefined && slide[k] !== null && slide[k] !== '') key += k + '=' + slide[k] + '|'
+  })
+  return key
+}
+
 /** 笔迹 payload → 可绘线段（points 兼容 [[x,y]]、{x,y} 与 "x y" 字符串；坐标归一化到 0-1） */
 function normalizeStroke(p) {
   if (!p) return null
@@ -417,13 +427,21 @@ Page({
       }
       // 顶层字段映射（2026-11-18）：快照出参 name/page/totalPages/resourceId 在顶层而非 slide 内，
       // 不映射则 syncStageUI 拿不到课件名 → 误判「教师未展示内容」隐藏画布
-      this.ensureStage().slide = data.slide || {
+      // 2026-12-11：快照只重建当前页桶，其他页缓存保留（翻回旧页仍有板书）
+      const stage = this.ensureStage()
+      stage.slide = data.slide || {
         name: data.name || '',
         resourceId: data.resourceId,
         page: data.page,
         totalPages: data.totalPages,
         stepIndex: data.stepIndex
       }
+      const key = slideKeyOf(stage.slide)
+      stage.slideKey = key
+      const page = { strokes: [], byId: {} }
+      stage.pages[key] = page
+      stage.strokes = page.strokes
+      stage.byId = page.byId
       ;(data.strokes || []).forEach((s) => this.mergeStroke(s))
       this.syncStageUI()
       // 中途进入/刷新/重连（2026-11-18）：快照恢复后按 resourceId+page 重载画布背景
@@ -437,7 +455,7 @@ Page({
   /** 画布状态懒初始化（两条链路共用一个 stage 对象） */
   ensureStage() {
     if (!this.stage) {
-      this.stage = { slide: {}, strokes: [], byId: {}, ann: [], annSid: {}, annSeq: 0, doc: null }
+      this.stage = { slide: {}, strokes: [], byId: {}, pages: {}, slideKey: '', ann: [], annSid: {}, annSeq: 0, doc: null }
     }
     return this.stage
   },
@@ -762,7 +780,16 @@ Page({
         payload[k] !== undefined && String(payload[k]) !== String(this.stage.slide[k]))
       STAGE_SLIDE_KEYS.forEach((k) => { if (payload[k] !== undefined) this.stage.slide[k] = payload[k] })
       if (changed) {
-        this.stage.strokes = []; this.stage.byId = {}
+        // 2026-12-11 按页缓存：当前笔迹留在旧页桶，切到目标页桶（无则新建），不再清空历史页
+        const st = this.stage
+        const prevKey = st.slideKey || ''
+        if (prevKey && !st.pages[prevKey]) st.pages[prevKey] = { strokes: st.strokes, byId: st.byId }
+        const key = slideKeyOf(st.slide)
+        st.slideKey = key
+        const page = st.pages[key] || { strokes: [], byId: {} }
+        st.pages[key] = page
+        st.strokes = page.strokes
+        st.byId = page.byId
         // 背景/翻页同步（2026-11-18）：课件或页码变化 → 重载底图（PC 链路 PDF 页图 / mp 链路页图）
         this.loadPageImage()
       }
@@ -787,12 +814,18 @@ Page({
       this.syncStageUI()
       return
     } else if (type === 'clear') {
-      this.stage.strokes = []
-      this.stage.byId = {}
+      // 教师清屏只清当前页，其他页缓存保留（原地清空以保持桶引用）
+      this.stage.strokes.length = 0
+      Object.keys(this.stage.byId).forEach((k) => delete this.stage.byId[k])
     } else if (type === 'snapshot' || type === 'state-reset') {
       STAGE_SLIDE_KEYS.forEach((k) => { if (payload[k] !== undefined) this.stage.slide[k] = payload[k] })
-      this.stage.strokes = []
-      this.stage.byId = {}
+      // 快照只描述当前页：重建当前页桶，其他页不动
+      const st = this.stage
+      const key = slideKeyOf(st.slide)
+      st.slideKey = key
+      st.pages[key] = { strokes: [], byId: {} }
+      st.strokes = st.pages[key].strokes
+      st.byId = st.pages[key].byId
       ;(Array.isArray(payload.strokes) ? payload.strokes : []).forEach((s) => this.mergeStroke(s))
     } else {
       return   // playback / audio-marker / state-digest：首期忽略
@@ -965,22 +998,35 @@ Page({
     setTimeout(() => this.initFullCanvas(), 150)
   },
 
-  /** 页面方向切换（2026-11-20 全屏横屏）：基础库 2.15+ 支持，失败静默降级为竖屏全屏覆盖层 */
+  /** 页面方向切换（2026-11-20，2026-12-11 加固）：必须配合 live.json 的 pageOrientation:auto，否则静默失败 */
   setPageOrientation(orientation) {
     try {
-      if (wx.setPageOrientation) {
-        wx.setPageOrientation({ orientation, fail: () => { /* 低版本基础库：保持竖屏全屏 */ } })
+      if (!wx.setPageOrientation) {
+        console.warn('[stage-full] 基础库不支持 setPageOrientation，保持竖屏覆盖层')
+        return
       }
-    } catch (e) { /* 兜底：不影响全屏覆盖层本身 */ }
+      wx.setPageOrientation({
+        orientation,
+        success: () => console.info('[stage-full] 页面方向已切换为 ' + orientation),
+        fail: (err) => {
+          // 开发者工具不模拟旋转；真机失败通常是页面配置未声明 pageOrientation:auto
+          console.warn('[stage-full] setPageOrientation(' + orientation + ') 失败，保持竖屏覆盖层：', err)
+        }
+      })
+    } catch (e) {
+      console.warn('[stage-full] setPageOrientation 异常：', e)
+    }
   },
 
   /** 横竖屏切换回调：全屏态下画布尺寸随屏幕旋转变化，重初始化全屏画布并全量重绘 */
-  onResize() {
+  onResize(res) {
+    console.info('[stage-full] onResize', res && res.size ? res.size : '')
     if (this.data.stageFull) {
       this.fullCanvas = null
       this.fullCtx = null
       this.fullW = 0
       this.fullH = 0
+      if (this.fullCanvasRetry) { clearTimeout(this.fullCanvasRetry); this.fullCanvasRetry = null }
       setTimeout(() => this.initFullCanvas(), 200)
     }
   },
@@ -1130,6 +1176,14 @@ Page({
       // 短暂保持旧连接造成桥端双房间竞争）
       try { bgm.stop() } catch (e) {}
       bgm.title = (this.data.current.course || '课堂') + ' 直播音频'
+      // 2026-12-11：src 赋值成功≠真的在播放。等 onPlaying 再置 listening，超时判桥不可达
+      this.setData({ audioState: 'connecting' })
+      let playing = false
+      bgm.onPlay(() => console.info('[mp3] bgm onPlay'))
+      bgm.onPlaying(() => {
+        playing = true
+        if (this.bgm === bgm) this.setData({ audioState: 'listening' })
+      })
       // 2026-11-24 加错误监听：真机播放失败（如明文 http 域名被微信拦截）此前完全静默，
       // 反复重连无感知——现在显式提示并降级
       bgm.onError((e) => {
@@ -1140,7 +1194,14 @@ Page({
       bgm.onEnded(() => console.warn('[mp3] bgm 播放意外结束（流中断）'))
       bgm.src = config.BRIDGE_HOST + '/audio/' + room + '.mp3'
       this.bgm = bgm
-      this.setData({ audioPullUrl: '', audioStreamUrl: bgm.src, audioState: 'listening' })
+      this.setData({ audioPullUrl: '', audioStreamUrl: bgm.src })
+      setTimeout(() => {
+        if (!playing && this.bgm === bgm && this.data.audioState === 'connecting') {
+          console.warn('[mp3] 8s 未进入 playing，判定音频桥不可达', bgm.src)
+          this.setData({ audioState: 'offline' })
+          wx.showToast({ title: '语音播放失败：检查本地音频桥(8081)', icon: 'none', duration: 2500 })
+        }
+      }, 8000)
     } catch (e) {
       // 503（音频服务未配置/桥接组件未部署）或其他：一律「仅同步课件」，不打断课堂
       this.setData({ audioState: 'offline', audioPullUrl: '' })
@@ -1189,10 +1250,21 @@ Page({
       const wsUrl = config.BRIDGE_HOST.replace(/^http/, 'ws') + '/ws/uplink'
         + '?pushUrl=' + encodeURIComponent(d.pushUrl)
         + '&identity=' + encodeURIComponent(d.identity || this.data.userId || 'mp-stu')
-      const task = wx.connectSocket({ url: wsUrl, protocols: [], fail: (e) => console.error('[uplink ws] connect fail', e) })
+      // 2026-12-11：开发者工具下桥固定本机 8081，未启动时给出可操作提示
+      const bridgeHint = config.IS_DEVTOOLS ? '上行失败：本地音频桥(8081)未启动' : '语音上行连接失败'
+      const task = wx.connectSocket({
+        url: wsUrl, protocols: [],
+        fail: (e) => {
+          console.error('[uplink ws] connect fail', e, wsUrl)
+          wx.showToast({ title: bridgeHint, icon: 'none', duration: 3000 })
+          this.setData({ audioMicOn: false, audioPushUrl: '' })
+        }
+      })
       this.uplinkWs = task
       task.onOpen(() => {
-        console.log('[uplink ws] 已连接，开始录音分片上行')
+        console.info('[uplink ws] 已连接，开始录音分片上行')
+        // 连接成功才点亮麦克风，避免连不上时先亮后灭
+        this.setData({ audioMicOn: true, audioPushUrl: '' })
         const rec = wx.getRecorderManager()
         this.recorder = rec
         rec.onFrameRecorded((res) => {
@@ -1210,15 +1282,25 @@ Page({
         // 16kHz 16bit 单声道 PCM，4KB 一帧（约128ms）延迟与开销均衡
         rec.start({ format: 'pcm', sampleRate: 16000, numberOfChannels: 1, frameSize: 8 }) // 2026-11-24: 4KB帧过碎致上行卡顿，加大帧减少WS包频率
       })
+      // 2026-12-11：桥端 ready / ffmpeg 启动失败事件，区分「连不上桥」与「推流失败」
+      task.onMessage((res) => {
+        let m; try { m = JSON.parse(res.data) } catch (e) { return }
+        if (!m) return
+        if (m.type === 'ready') { console.info('[uplink] 桥已就绪，开始推流', m.identity); return }
+        if (m.type === 'error') {
+          console.error('[uplink] 桥推流失败', m)
+          wx.showToast({ title: '语音推流失败：' + String(m.message || '未知').slice(0, 24), icon: 'none', duration: 3000 })
+          this.stopUplinkBridge()
+          this.setData({ audioMicOn: false, audioPushUrl: '' })
+        }
+      })
       task.onError((e) => {
-        console.error('[uplink ws] error', e)
-        wx.showToast({ title: '语音上行连接失败', icon: 'none' })
+        console.error('[uplink ws] error', e, 'url=', wsUrl)
+        wx.showToast({ title: bridgeHint, icon: 'none', duration: 3000 })
         this.setData({ audioMicOn: false, audioPushUrl: '' })
       })
-      task.onClose(() => { if (this.recorder) { try { this.recorder.stop(); } catch (e) {} } })
-      // 桥接模式不设 audioPushUrl（避免挂载无权限的 live-pusher 组件）
+      task.onClose(() => { if (this.recorder) { try { this.recorder.stop() } catch (e) {} } })
       this.pushUrl = d.pushUrl
-      this.setData({ audioPushUrl: '', audioMicOn: true })
     } catch (e) {
       wx.showToast({ title: '开麦失败，请稍后重试', icon: 'none' })
     }

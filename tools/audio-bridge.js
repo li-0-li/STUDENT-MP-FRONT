@@ -73,11 +73,18 @@ wss.on('connection', (ws, req) => {
     return;
   }
   console.log(`[uplink] ${identity} 连接，推 ${pushUrl.slice(0, 40)}...`);
+  // 2026-12-11：握手成功/ffmpeg 启动失败显式回传，前端可区分「连接失败」与「推流失败」
+  const send = (obj) => { try { ws.send(JSON.stringify(obj)) } catch (e) {} };
   const ff = spawn(FF, [
     '-f', 's16le', '-ar', '16000', '-ac', '1', '-i', 'pipe:0',
     '-c:a', 'aac', '-b:a', '32k', '-ar', '48000', '-f', 'flv', '-flush_packets', '1', pushUrl,
     '-loglevel', 'warning'
   ]);
+  send({ type: 'ready', identity, pushUrl: pushUrl.slice(0, 80) });
+  ff.on('error', (err) => {
+    console.log(`[uplink] ${identity} ffmpeg 启动失败`, err && err.message);
+    send({ type: 'error', stage: 'ffmpeg', message: String((err && err.message) || err) });
+  });
   ff.stderr.on('data', (d) => console.log(`[uplink-ffmpeg ${identity}]`, String(d).trim().slice(0, 160)));
   ff.on('close', (code) => { console.log(`[uplink] ${identity} ffmpeg 退出 code=${code}`); try { ws.close(); } catch (e) {} });
   ff.stdin.on('error', () => {});
