@@ -163,6 +163,24 @@
   width: fit-content;
 }
 .chat-tm { font-size: 20rpx; opacity: 0.65; margin-top: 6rpx; text-align: right; }
+/* 日期分隔线（2026-12-11）：跨自然日居中显示，区别于系统气泡（无背景，细线+浅字） */
+.chat-day-divider {
+  width: 100%;
+  text-align: center;
+  color: var(--ink-400);
+  font-size: 22rpx;
+  padding: 20rpx 0 12rpx;
+  display: flex;
+  align-items: center;
+  gap: 16rpx;
+}
+.chat-day-divider::before,
+.chat-day-divider::after {
+  content: '';
+  flex: 1;
+  height: 1rpx;
+  background: var(--border);
+}
 .chat-foot {
   display: flex;
   gap: 16rpx;

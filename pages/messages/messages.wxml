@@ -79,9 +79,13 @@
     <scroll-view class="chat-body" scroll-y scroll-into-view="{{chatScrollInto}}"
       bindscrolltoupper="loadHistory" scroll-upper-threshold="30">
       <view class="chat-bub-sys" wx:if="{{chat.msgs.length === 0}}">会话已建立，发送第一条消息吧</view>
-      <view wx:for="{{chat.msgs}}" wx:key="index" id="m-{{item.id}}"
-        class="{{item.recalled || item.type === 'system' ? 'chat-msg-sys-row' : 'chat-msg ' + (item.from === 'me' ? 'u' : 'a')}}"
-        bindlongpress="longPressMsg" data-idx="{{index}}">
+      <block wx:for="{{chat.msgs}}" wx:key="index">
+        <!-- 日期分隔线（2026-12-11）：跨自然日的第一条消息显示「今天/昨天/MM-DD/YYYY-MM-DD」；
+             作为消息行的兄弟节点独占整行，避免受 .chat-msg 的 flex/max-width 约束 -->
+        <view wx:if="{{item.dayLabel}}" class="chat-day-divider">{{item.dayLabel}}</view>
+        <view id="m-{{item.id}}"
+          class="{{item.recalled || item.type === 'system' ? 'chat-msg-sys-row' : 'chat-msg ' + (item.from === 'me' ? 'u' : 'a')}}"
+          bindlongpress="longPressMsg" data-idx="{{index}}">
         <!-- 入群系统气泡（2026-11-24）：居中灰色小字「'某某'加入了群聊」，无头像无气泡框 -->
         <view wx:if="{{item.type === 'system'}}" class="chat-recalled-sys">{{item.text}}</view>
         <!-- 头像列（2026-11-12）：QQ 式，自己靠右（.u 行 row-reverse 自动置右）；点按看资料卡 -->
@@ -101,13 +105,13 @@
              改为 wx:if 独立成链 -->
         <view wx:if="{{item.type === 'image'}}" class="chat-bub chat-bub-media">
           <image class="chat-img" src="{{item.url}}" mode="aspectFill" bindtap="previewImage" data-url="{{item.url}}" />
-          <view class="chat-tm">{{item.time}}</view>
+          <view wx:if="{{item.time}}" class="chat-tm">{{item.time}}</view>
         </view>
         <!-- 视频消息：内联播放器（2026-11-16 样式对齐课程导学说课视频：原生 video + 圆角 + controls） -->
         <view wx:elif="{{item.type === 'video'}}" class="chat-bub chat-bub-video">
           <video class="chat-video" src="{{item.url}}" controls show-center-play-btn object-fit="contain"
                  data-idx="{{index}}" binderror="onVideoError"></video>
-          <view class="small muted chat-video-cap">🎬 视频消息<text wx:if="{{item.size}}"> · {{item.size}}</text><text> · {{item.time}}</text></view>
+          <view class="small muted chat-video-cap">🎬 视频消息<text wx:if="{{item.size}}"> · {{item.size}}</text><text wx:if="{{item.time}}"> · {{item.time}}</text></view>
         </view>
         <!-- 文件消息：文件卡片（文件名 + 大小），点按下载后打开 -->
         <view wx:elif="{{item.type === 'file'}}" class="chat-bub chat-bub-file" bindtap="openFile" data-url="{{item.url}}" data-name="{{item.name}}">
@@ -116,14 +120,15 @@
             <view class="chat-file-name">{{item.name}}</view>
             <view class="small muted">{{item.size}}</view>
           </view>
-          <view class="chat-tm">{{item.time}}</view>
+          <view wx:if="{{item.time}}" class="chat-tm">{{item.time}}</view>
           <!-- 下载小标（2026-11-12）：仅下载保存，不触发预览 -->
           <view class="chat-dl" catchtap="downloadAttachment" data-url="{{item.url}}" data-name="{{item.name}}">⬇</view>
         </view>
         <!-- 文本消息 -->
-        <view wx:else class="chat-bub">{{item.text}}<view class="chat-tm">{{item.time}}</view></view>
+        <view wx:else class="chat-bub">{{item.text}}<view wx:if="{{item.time}}" class="chat-tm">{{item.time}}</view></view>
         </view>
-      </view>
+        </view>
+      </block>
       <view id="m-bottom"></view>
     </scroll-view>
 

@@ -6,17 +6,10 @@
 //   / create（新增一对一会话，右下角 +）/ remove（删除通知 / 会话，长按触发）
 const api = require('../../utils/api')
 const FILE_BASE = require('../../utils/config').FILE_BASE_URL
+const { formatMessageTime, formatBubbleTime, formatDayLabel, dayKey, nowHM } = require('../../utils/date-format')
 
 // 会话头像配色（按列表顺序循环）
 const COLORS = ['#0d9488', '#2563eb', '#7c3aed', '#db2777', '#ea580c', '#0369a1']
-
-// 时间解析（后端形如 2026-10-08T10:54:16，'-' 转 '/' 兼容 iOS）
-function parseISO(iso) {
-  if (!iso) return null
-  return new Date(String(iso).replace('T', ' ').replace(/-/g, '/'))
-}
-
-function pad(n) { return ('0' + n).slice(-2) }
 
 // 性别文案（与 pages/user-info/user-info.js 同口径：sys_user.sex 0男/1女/2未知）
 function sexText(sex) {
@@ -25,28 +18,10 @@ function sexText(sex) {
   return '未设置'
 }
 
-// 列表时间展示：今天→HH:mm，昨天→昨天，同年→MM-DD，跨年→YYYY-MM-DD
-function fmtListTime(iso) {
-  const d = parseISO(iso)
-  if (!d) return ''
-  const now = new Date()
-  const sameDate = (a, b) => a.getFullYear() === b.getFullYear() && a.getMonth() === b.getMonth() && a.getDate() === b.getDate()
-  const yesterday = new Date(now.getFullYear(), now.getMonth(), now.getDate() - 1)
-  if (sameDate(d, now)) return pad(d.getHours()) + ':' + pad(d.getMinutes())
-  if (sameDate(d, yesterday)) return '昨天'
-  if (d.getFullYear() === now.getFullYear()) return pad(d.getMonth() + 1) + '-' + pad(d.getDate())
-  return d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate())
-}
-
-function fmtHM(iso) {
-  const d = parseISO(iso)
-  return d ? pad(d.getHours()) + ':' + pad(d.getMinutes()) : ''
-}
-
-function nowHM() {
-  const d = new Date()
-  return pad(d.getHours()) + ':' + pad(d.getMinutes())
-}
+// 2026-12-11 时间展示统一走 utils/date-format：
+// 会话列表末条用 formatMessageTime（4级相对时间）；消息气泡用 formatBubbleTime
+// （今天/昨天/未来显示时:分，超过一天隐藏），日期信息统一由 formatDayLabel/dayKey
+// 生成的日期分隔线呈现，界面简洁一致。
 
 // 文件相对路径 → 绝对 URL（file_url 形如 /files/xxx，需拼后端 host；http 开头的透传）
 function absUrl(u) {
@@ -105,12 +80,31 @@ function mapMsg(m, myUserId) {
     senderInitial: (m.sender_name || '友').slice(0, 1),
     type: m.msg_type || 'text',
     text: m.content || '',
-    time: fmtHM(m.send_time),
+    time: formatBubbleTime(m.send_time),
+    rawTime: m.send_time || null,
+    dayLabel: '',
     url: absUrl(m.file_url),
     name: m.file_name || '',
     size: fmtBytes(m.file_size),
     recalled: !!(m.is_recalled)
   }
+}
+
+// 日期分隔线：按自然日从上到下遍历，跨日的第一条消息打上 dayLabel。
+// 无效时间（rawTime 解析失败）不插线，也不影响相邻消息的跨日判定。
+function refreshDayLabels(msgs) {
+  let prev = ''
+  for (let i = 0; i < msgs.length; i++) {
+    const m = msgs[i]
+    const key = dayKey(m.rawTime)
+    if (key && key !== prev) {
+      m.dayLabel = formatDayLabel(m.rawTime)
+      prev = key
+    } else {
+      m.dayLabel = ''
+    }
+  }
+  return msgs
 }
 
 // 会话条目（表 2-10）→ 列表展示字段；conv_type=notice 的系统会话由「通知」tab 覆盖
@@ -136,7 +130,7 @@ function mapConv(c, idx) {
     name,
     sub,
     color: COLORS[idx % COLORS.length],
-    time: fmtListTime(c.last_message_time),
+    time: formatMessageTime(c.last_message_time),
     unread: c.unread_count || 0,
     pinned: !!(c.is_pinned),
     muted: !!(c.is_muted),
@@ -372,7 +366,7 @@ Page({
       const list = await api.message.messages(id)
       // 兼容层已返回最新一页正序（beforeId=MAX 模式），直接展示
       const that = this
-      const msgs = (list || []).map(function (m) { return mapMsg(m, that.myUserId) })
+      const msgs = refreshDayLabels((list || []).map(function (m) { return mapMsg(m, that.myUserId) }))
       this.setData({ 'chat.msgs': msgs })
       this.scrollBottom()
     } catch (e) {
@@ -434,12 +428,13 @@ Page({
     this.sending = true
     try {
       const res = await api.message.send(this.data.chat.id, { msgType: 'text', content: v })
+      const sendTime = (res && res.sendTime) || null
       const msgs = this.data.chat.msgs.concat([{
         id: res && res.messageId, from: 'me', type: 'text', text: v,
         avatarUrl: this.myAvatar || '', senderInitial: (this.myName || '我').slice(0, 1),
-        time: (res && res.sendTime) || nowHM(), recalled: false
+        time: formatBubbleTime(sendTime) || nowHM(), rawTime: sendTime, recalled: false
       }])
-      this.setData({ 'chat.msgs': msgs, chatInput: '' })
+      this.setData({ 'chat.msgs': refreshDayLabels(msgs), chatInput: '' })
       this.scrollBottom()
     } catch (e) {
       // request 层已 toast，保留输入便于重试
@@ -519,13 +514,14 @@ Page({
       const stableUrl = up && up.objectKey ? '/api/v1/files/obj/' + up.objectKey : (up && up.url)
       const payload = { msgType: msgType, fileUrl: stableUrl, fileName: nameOverride || (up && up.fileName) || niceName, fileSize: (up && up.size) || size }
       const res = await api.message.send(this.data.chat.id, payload)
+      const sendTime = (res && res.sendTime) || null
       const msgs = this.data.chat.msgs.concat([{
         id: res && res.messageId, from: 'me', type: msgType,
         avatarUrl: this.myAvatar || '', senderInitial: (this.myName || '我').slice(0, 1),
         text: '', url: absUrl(payload.fileUrl), name: payload.fileName, size: fmtBytes(payload.fileSize),
-        time: (res && res.sendTime) || nowHM(), recalled: false
+        time: formatBubbleTime(sendTime) || nowHM(), rawTime: sendTime, recalled: false
       }])
-      this.setData({ 'chat.msgs': msgs })
+      this.setData({ 'chat.msgs': refreshDayLabels(msgs) })
       this.scrollBottom()
     } catch (e) {
       // request 层已 toast
@@ -614,9 +610,11 @@ Page({
       if (older && older.length) {
         const that = this
         const more = older.map(function (m) { return mapMsg(m, that.myUserId) })
+        // 2026-12-11：前插历史后整体重算日期分隔线（跨日边界可能前移）
+        const merged = refreshDayLabels(more.concat(msgs))
         // 保持视野：记录当前首条 id，拼接后 scroll-into 到它
         const anchor = 'm-' + msgs[0].id
-        this.setData({ 'chat.msgs': more.concat(msgs) }, function () {
+        this.setData({ 'chat.msgs': merged }, function () {
           that.setData({ chatScrollInto: anchor })
         })
       }
