@@ -21,12 +21,6 @@
     </view>
   </view>
 
-  <!-- 日期标题 + 周次 -->
-  <view class="between day-head">
-    <text class="day-title">{{dayTitle}}</text>
-    <view class="badge week-badge">{{weekBadge}}</view>
-  </view>
-
   <!-- 课程时间块列表（2026-11-24：点击课次卡跳转该门课的课程详情页） -->
   <view wx:for="{{list}}" wx:key="index" class="card cls-card" style="border-left:8rpx solid {{item.color}}"
         bindtap="goCourse" data-cid="{{item.courseId}}">

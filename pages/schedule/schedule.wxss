@@ -71,10 +71,6 @@
 .daypill.active .td { color: rgba(255, 255, 255, 0.9); }
 .daypill.active .today-mark { color: #fff; }
 
-/* 日期标题行 */
-.day-head { margin: 16rpx 24rpx 12rpx; }
-.day-title { font-size: 30rpx; font-weight: 700; }
-
 /* 课程时间块卡片 */
 .cls-card { display: flex; gap: 24rpx; }
 .cls-time { flex: none; min-width: 128rpx; text-align: left; }

@@ -31,7 +31,6 @@ Page({
     days: [],        // 周一~周日 tab（含日期）
     current: 0,      // 当前选中星期下标
     today: 0,        // 今天星期下标
-    dayTitle: '',    // 「周一 · 9月28日」
     weekOffset: 0,   // 周次偏移：0=本周，-1=上周，1=下周
     weekBadge: '',   // 「第 N 周」（取自课程 weekRef）
     isThisWeek: true,
@@ -163,13 +162,11 @@ Page({
   },
 
   renderList() {
-    const { current, today, days, isThisWeek } = this.data
+    const { current } = this.data
     const list = this.itemsInWeek(this.data.weekOffset)
       .filter((it) => it.weekday === current)
       .map((it) => Object.assign({}, it, { color: this.colorOf(it.c) }))
-    const day = days[current]
-    const dayTitle = day ? day.name + ' · ' + day.date + (isThisWeek && current === today ? '（今天）' : '') : ''
-    this.setData({ list: list, dayTitle: dayTitle })
+    this.setData({ list: list })
   },
 
   // 课程配色：登记过的课程固定色，未登记的按出现顺序循环兜底色（跨天保持一致）
