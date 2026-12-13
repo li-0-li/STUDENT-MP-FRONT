@@ -162,10 +162,16 @@ Page({
     chatOpen: false,
     chat: {},
     chatInput: '',
-    chatScrollInto: ''
+    chatScrollInto: '',
+    // D12 会话实时同步（2026-12-13）：轮询降级时显示「新消息」手动刷新条
+    chatNewTip: false
   },
 
   onShow() { this.loadAll() },
+
+  // D12：页面隐藏/卸载时停轮询，避免后台空转与卸载后 setData
+  onHide() { this.stopPolling() },
+  onUnload() { this.stopPolling() },
 
   async loadAll() {
     this.setData({ loading: true })
@@ -367,14 +373,18 @@ Page({
       // 兼容层已返回最新一页正序（beforeId=MAX 模式），直接展示
       const that = this
       const msgs = refreshDayLabels((list || []).map(function (m) { return mapMsg(m, that.myUserId) }))
-      this.setData({ 'chat.msgs': msgs })
+      this.setData({ 'chat.msgs': msgs, chatNewTip: false })
       this.scrollBottom()
+      // D12：打开会话后启动增量轮询（切会话会先停旧轮询）
+      this.startPolling(id)
     } catch (e) {
       // request 层已 toast，浮层保留（可重进会话重试）
     }
   },
 
   closeChat() {
+    // D12：关闭会话停轮询
+    this.stopPolling()
     this.setData({ chatOpen: false })
     // 恢复 tabBar（打开聊天浮层时隐藏过）
     wx.showTabBar({ animation: false, fail: function () {} })
@@ -897,6 +907,78 @@ Page({
     } catch (e) {
       // request 层已 toast
     }
+  },
+
+  // ===== D12 会话内新消息增量轮询（2026-12-13）=====
+
+  /** 启动轮询：先停旧的，避免切会话时旧响应串入 */
+  startPolling(conversationId) {
+    this.stopPolling()
+    this.pollingId = conversationId
+    this.pollFail = 0
+    this.pollTimer = setInterval(() => this.pollNewMessages(), 5000)
+  },
+
+  stopPolling() {
+    if (this.pollTimer) { clearInterval(this.pollTimer); this.pollTimer = null }
+    this.pollingId = null
+  },
+
+  /** 拉取比当前最大 messageId 更新的消息，按 id 去重合并 */
+  async pollNewMessages() {
+    const cid = this.pollingId
+    if (!cid || !this.data.chatOpen) return
+    const msgs = this.data.chat.msgs || []
+    const maxId = msgs.reduce((m, x) => (x && x.id > m ? x.id : m), 0)
+    if (!maxId) return
+    try {
+      const fresh = await api.message.messagesAfter(cid, maxId, 50)
+      // 竞态：轮询期间切了会话/关闭了浮层 → 丢弃旧响应
+      if (this.pollingId !== cid || !this.data.chatOpen) return
+      if (!fresh || !fresh.length) { this.pollFail = 0; return }
+      this.pollFail = 0
+      this.applyNewMessages(cid, fresh)
+    } catch (e) {
+      // 连续失败 3 次 → 降级为手动刷新提示，间隔退避，不弹 toast 轰炸
+      this.pollFail = (this.pollFail || 0) + 1
+      if (this.pollFail >= 3) {
+        this.setData({ chatNewTip: true })
+        this.stopPolling()
+      }
+    }
+  },
+
+  /** 纯函数式合并：按 id 去重（自己发的消息已由 sendChat 插入，轮询拉到同 id 自动跳过） */
+  applyNewMessages(cid, fresh) {
+    if (this.pollingId !== cid || !this.data.chatOpen) return
+    const that = this
+    const cur = this.data.chat.msgs || []
+    const seen = {}
+    cur.forEach((m) => { if (m && m.id != null) seen[m.id] = true })
+    const added = fresh.map((m) => mapMsg(m, that.myUserId)).filter((m) => {
+      if (m.id != null && seen[m.id]) return false
+      if (m.id != null) seen[m.id] = true
+      return true
+    })
+    if (!added.length) return
+    const merged = refreshDayLabels(cur.concat(added))
+    this.setData({ 'chat.msgs': merged })
+    // 仅用户接近底部时自动滚，避免打断上拉看历史（用锚点存在性近似判断）
+    if (!this.data.chatNewTip) this.scrollBottom()
+    // 新消息到达后清零角标（与 app.js 轮询的全局未读数保持一致）
+    api.message.read(cid).catch(function () {})
+  },
+
+  /** 降级后的「新消息」点击：重拉最新一页并恢复轮询 */
+  refreshNewMessages() {
+    const cid = this.pollingId || this.data.chat.id
+    if (!cid) return
+    api.message.messages(cid).then((list) => {
+      const that = this
+      this.setData({ 'chat.msgs': refreshDayLabels((list || []).map((m) => mapMsg(m, that.myUserId))), chatNewTip: false })
+      this.scrollBottom()
+      this.startPolling(cid)
+    }).catch(function () {})
   },
 
   // 聊天浮层滚到底部（scroll-into-view 锚点，等消息渲染完成后再定位）

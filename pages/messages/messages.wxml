@@ -154,6 +154,9 @@
       </view>
     </view>
 
+    <!-- D12 轮询降级提示（2026-12-13）：连续失败后点击手动重拉并恢复轮询 -->
+    <view wx:if="{{chatNewTip}}" class="chat-new-tip" bindtap="refreshNewMessages">有新消息，点击刷新</view>
+
     <view class="chat-foot">
       <view class="chat-plus" bindtap="chatPlus">＋</view>
       <input class="input" value="{{chatInput}}" bindinput="onChatInput" placeholder="输入消息…" confirm-type="send" bindconfirm="sendChat" />

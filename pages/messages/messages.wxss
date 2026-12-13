@@ -181,6 +181,17 @@
   height: 1rpx;
   background: var(--border);
 }
+/* D12 新消息提示条（2026-12-13） */
+.chat-new-tip {
+  flex: none;
+  margin: 0 24rpx 8rpx;
+  padding: 12rpx 0;
+  text-align: center;
+  font-size: 24rpx;
+  color: #fff;
+  background: var(--primary, #2563eb);
+  border-radius: 999rpx;
+}
 .chat-foot {
   display: flex;
   gap: 16rpx;
