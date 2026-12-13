@@ -81,7 +81,8 @@ Page({
         setTimeout(() => wx.navigateBack(), 800)
         return
       }
-      const st = mapStatus(it)
+      // 2026-12-13：let —— archived / closed未开补交分支需重赋值；原 const 必抛 TypeError（详见报告 D01）
+      let st = mapStatus(it)
       // 口径 B（2026-12-02 用户确认）：非 published 状态按三档处理——
       // ① closed + 教师开启可逾期补交 → 保持可编辑，显示补交标识；② closed 未开启 → 已截止不能交；
       // ③ archived → 已结束不能交（教师归档是主动封卷，覆盖发布时的 allowLate）。
@@ -128,7 +129,8 @@ Page({
         this.loadReadOnlyPaper()
       }
     } catch (e) {
-      // request 层已 toast
+      // 2026-12-13：补日志以便定位前端逻辑异常（网络错误 request 层已 toast，此处仅记录不重复提示）
+      console.error('[submission] load 失败', e)
       this.setData({ loading: false })
     }
   },
