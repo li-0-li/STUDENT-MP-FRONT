@@ -550,6 +550,10 @@ Page({
           this.setData({ 'lab.myDataFiles': myDataFiles })
           wx.hideLoading()
           wx.showToast({ title: '附件已删除', icon: 'none' })
+          // 2026-12-13：再以服务端为准回读一次。此前后端把 data_files 置 null 时，
+          // MP 的 NOT_NULL 策略让"界面删掉了、库里没删"，提交后附件又冒出来；
+          // 回读能让这类静默失败当场暴露，而不是拖到提交之后才发现。
+          this.refreshAttachments()
         } catch (e2) {
           wx.hideLoading()
           if (!e2 || !e2.handled) {
@@ -560,6 +564,25 @@ Page({
         }
       }
     })
+  },
+
+  /**
+   * 附件列表以服务端为准（2026-12-13）：删除/上传后回读一次详情。
+   *
+   * <p>只刷新 lab.myDataFiles，不碰 draft —— 用户可能正在填写表单，
+   * 不能因为删个附件就把草稿重置掉。</p>
+   */
+  refreshAttachments() {
+    const lab = this.data.lab
+    if (!lab || !lab.subId) return
+    api.experiment.detail(lab.subId).then((d) => {
+      if (!d) return
+      const myDataFiles = parseList(d.data_files).map((f) => {
+        const url = typeof f === 'string' ? f : (f && f.url) || ''
+        return { name: nameOf(f), url: fileUrlOf(url) }
+      })
+      this.setData({ 'lab.myDataFiles': myDataFiles })
+    }).catch(() => {})
   },
 
   openAttachment(e) {
