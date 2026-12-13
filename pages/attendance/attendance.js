@@ -1,6 +1,6 @@
 // 课堂签到 —— 原型：ui-prototype/mp/app-attendance.html（UI 设计文档 7.11 关联页）
 // 结构：课堂状态卡（签到剩余/已签应到）→ 签到状态 → 选择签到方式 → 出勤统计 → 签到记录
-// 接入：api.classroom.enter（表 3-13，取节次）+ signinState / signin（表 3-14）
+// 接入：api.classroom.enterStu（表 3-13，取节次）+ signinState / signin（表 3-14）
 //   signinTask.signTypes 决定各签到方式是否开启；expireAt 驱动「签到剩余」倒计时
 // 注：后端暂无「课堂列表/发现」接口，页面参数可传 sessionId 覆盖，未传时默认种子演示课堂 9001
 // 遗留：出勤统计/最近签到记录（stats/rate/records）后端无考勤汇总接口，暂保留静态演示值
@@ -80,7 +80,9 @@ Page({
     this.setData({ loading: true })
     const sid = this.data.sessionId
     const jobs = [
-      api.classroom.enter(sid).then((s) => {
+      // 2026-12-13：原误用 api.classroom.enter（不存在，应是教师开课端点），
+      // 改用 enterStu（表 3-13 学生进入课堂，api.js:112），否则同步抛 TypeError 致签到页卡死（报告 D01）
+      api.classroom.enterStu(sid).then((s) => {
         const ct = s.class_time || ''
         const week = ct ? (Number(ct.slice(5, 7)) + '月' + Number(ct.slice(8, 10)) + '日') : ''
         this.setData({
