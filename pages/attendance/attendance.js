@@ -140,6 +140,11 @@ Page({
     }
     // iOS 兼容：'2026-10-09T23:59:59' → '2026/10/09 23:59:59'
     const end = new Date(String(expireAt).replace('T', ' ').replace(/-/g, '/')).getTime()
+    // 2026-12-13：非法 expireAt 会得到 NaN，原实现显示 "aN:aN" 且每秒 setData（报告 D12）
+    if (!end || isNaN(end)) {
+      this.setData({ 'lesson.countdown': '—' })
+      return
+    }
     const tick = () => {
       const left = Math.floor((end - Date.now()) / 1000)
       if (left <= 0) {

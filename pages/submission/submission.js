@@ -267,8 +267,9 @@ Page({
    *  随提交一起作为 attachment 传后端（表 3-6 早已支持 attachment 入库，此前前端未接）。
    *  401 与 request.js 同口径：清登录态跳登录；业务失败透出后端真实原因（实验页同款）。 */
   uploadAttachment() {
-    const hw = this.data.hw
-    if (hw && hw.myStatus != null && hw.myStatus !== 'draft' && hw.myStatus !== 'returned') return
+    // 2026-12-13：守卫改用 editable（load 时由 st.editable setData，:117）。
+    // 原读 hw.myStatus，但 hw 在 105-115 构造时无该字段，守卫恒失效（报告 D11）。
+    if (!this.data.editable) return
     wx.chooseMessageFile({
       count: 1,
       type: 'file',

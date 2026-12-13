@@ -614,15 +614,22 @@ Page({
     const msgs = this.data.chat.msgs
     if (!this.data.chatOpen || this.noMoreHistory || !msgs.length || this.loadingHistory) return
     this.loadingHistory = true
+    // 2026-12-13：与轮询追加共享操作序号，避免历史合并覆盖轮询刚到的新消息（报告 D15）
+    const seq = (this.msgOpSeq || 0) + 1
+    this.msgOpSeq = seq
+    const cid = this.data.chat.id
     try {
-      const older = await api.message.messagesBefore(this.data.chat.id, msgs[0].id, 20)
+      const older = await api.message.messagesBefore(cid, msgs[0].id, 20)
       if (!older || older.length < 20) this.noMoreHistory = true
-      if (older && older.length) {
+      if (older && older.length && this.msgOpSeq === seq && this.data.chatOpen && this.data.chat.id === cid) {
         const that = this
+        // 用回调时的最新列表合并（轮询可能已追加），而非请求前的旧快照
+        const current = this.data.chat.msgs || []
+        const seen = {}
+        current.forEach(function (m) { if (m && m.id != null) seen[m.id] = true })
         const more = older.map(function (m) { return mapMsg(m, that.myUserId) })
-        // 2026-12-11：前插历史后整体重算日期分隔线（跨日边界可能前移）
-        const merged = refreshDayLabels(more.concat(msgs))
-        // 保持视野：记录当前首条 id，拼接后 scroll-into 到它
+          .filter(function (m) { return m.id == null || !seen[m.id] })
+        const merged = refreshDayLabels(more.concat(current))
         const anchor = 'm-' + msgs[0].id
         this.setData({ 'chat.msgs': merged }, function () {
           that.setData({ chatScrollInto: anchor })
@@ -930,9 +937,10 @@ Page({
     if (!cid || !this.data.chatOpen) return
     const msgs = this.data.chat.msgs || []
     const maxId = msgs.reduce((m, x) => (x && x.id > m ? x.id : m), 0)
-    if (!maxId) return
+    // 2026-12-13：空会话不能 return（原来永远拉不到第一条新消息），游标退化为 0 从头取；
+    // 静默模式避免 request 层每次失败都 toast（降级提示条已覆盖，报告 D15）
     try {
-      const fresh = await api.message.messagesAfter(cid, maxId, 50)
+      const fresh = await api.message.messagesAfter(cid, maxId, 50, true)
       // 竞态：轮询期间切了会话/关闭了浮层 → 丢弃旧响应
       if (this.pollingId !== cid || !this.data.chatOpen) return
       if (!fresh || !fresh.length) { this.pollFail = 0; return }
@@ -951,6 +959,8 @@ Page({
   /** 纯函数式合并：按 id 去重（自己发的消息已由 sendChat 插入，轮询拉到同 id 自动跳过） */
   applyNewMessages(cid, fresh) {
     if (this.pollingId !== cid || !this.data.chatOpen) return
+    const seq = (this.msgOpSeq || 0) + 1
+    this.msgOpSeq = seq
     const that = this
     const cur = this.data.chat.msgs || []
     const seen = {}
@@ -961,6 +971,7 @@ Page({
       return true
     })
     if (!added.length) return
+    if (this.msgOpSeq !== seq || !this.data.chatOpen || this.data.chat.id !== cid) return
     const merged = refreshDayLabels(cur.concat(added))
     this.setData({ 'chat.msgs': merged })
     // 仅用户接近底部时自动滚，避免打断上拉看历史（用锚点存在性近似判断）

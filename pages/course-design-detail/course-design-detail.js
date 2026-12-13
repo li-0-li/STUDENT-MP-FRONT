@@ -111,19 +111,29 @@ Page({
 
   async uploadFiles(files) {
     this.setData({ uploading: true })
-    const uploaded = []
+    let uploaded = 0
+    let failed = 0
     try {
       for (let i = 0; i < files.length; i++) {
         const f = files[i]
         wx.showLoading({ title: '上传 ' + (i + 1) + '/' + files.length, mask: true })
-        const data = await api.courseDesign.upload(f.path)
-        wx.hideLoading()
-        const objectKey = data && (data.objectKey || data.object_key)
-        if (!objectKey) throw new Error('上传返回缺少 objectKey')
-        uploaded.push({ name: f.name || '附件', objectKey: objectKey, size: f.size || 0 })
+        try {
+          const data = await api.courseDesign.upload(f.path)
+          const objectKey = data && (data.objectKey || data.object_key)
+          if (!objectKey) throw new Error('上传返回缺少 objectKey')
+          // 2026-12-13：成功的立即回填，中途失败不再丢弃已上传文件（报告 D32）
+          const item = { name: f.name || '附件', objectKey: objectKey, size: f.size || 0 }
+          this.setData({ files: this.data.files.concat([item]) })
+          uploaded++
+        } catch (e) {
+          failed++
+        }
       }
-      this.setData({ files: this.data.files.concat(uploaded) })
-      wx.showToast({ title: '附件已就绪', icon: 'success' })
+      wx.hideLoading()
+      wx.showToast({
+        title: failed ? ('成功 ' + uploaded + ' 个，失败 ' + failed + ' 个请重试') : '附件已就绪',
+        icon: failed ? 'none' : 'success'
+      })
     } catch (e) {
       wx.hideLoading()
       wx.showToast({ title: (e && e.message) || '上传失败', icon: 'none' })

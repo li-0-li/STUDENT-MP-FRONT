@@ -50,6 +50,13 @@ Page({
     this.loadAll()
   },
 
+  // 2026-12-13：从作业/实验详情返回首页时刷新「我的任务」卡。
+  // 页面实例未销毁、onLoad 不再执行，旧实现导致提交后仍显示「未提交」。
+  // 仅刷任务卡（不重拉全部），首次 onLoad 已在 loadAll 内拉过，避免重复请求。
+  onShow() {
+    if (this.loaded) this.loadTasks()
+  },
+
   async loadAll() {
     const [me, schedules, courses] = await Promise.all([
       api.user.me().catch(() => null),
@@ -127,6 +134,7 @@ Page({
 
     this.loadTasks()
     if (candidates.length) this.loadRecommend(candidates)
+    this.loaded = true
   },
 
   // ③ 我的任务卡：只收「待处理」条目（未提交/草稿/已退回，含逾期可补交），

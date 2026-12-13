@@ -28,17 +28,17 @@ function request(method, url, data, options = {}) {
           if (auth.getToken()) {
             auth.clear()
             wx.reLaunch({ url: '/pages/login/login' })
-          } else {
+          } else if (!options.silent) {
             wx.showToast({ title: body.message || '登录已失效', icon: 'none' })
           }
           return reject(new Error(body.message || '登录已失效'))
         }
 
-        wx.showToast({ title: body.message || '请求失败', icon: 'none' })
+        if (!options.silent) wx.showToast({ title: body.message || '请求失败', icon: 'none' })
         reject(new Error(body.message || '请求失败'))
       },
       fail(err) {
-        wx.showToast({ title: '网络异常，请稍后重试', icon: 'none' })
+        if (!options.silent) wx.showToast({ title: '网络异常，请稍后重试', icon: 'none' })
         reject(err)
       }
     })
