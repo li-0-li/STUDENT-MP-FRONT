@@ -4,6 +4,7 @@
 //          periodNo,periodName,startTime,endTime,weekRef,status}]，一次拉全量后按周在前端过滤
 //   周次说明：后端无「学期起始周」接口，周徽标优先取当周课程的 weekRef，无课的周按本周 weekRef + 偏移推算
 const api = require('../../utils/api')
+const { toMs } = require('../../utils/date-format')   // 2026-12-13 D30：统一时间解析口径
 
 const DAYS = ['周一', '周二', '周三', '周四', '周五', '周六', '周日']
 
@@ -64,7 +65,7 @@ Page({
         // 优先用上课日期反推星期（0=周一），保证与顶部自然周一致；weekday 字段仅兜底
         let weekday = (it.weekday || 1) - 1
         if (dateStr) {
-          const dt = new Date(dateStr.replace(/-/g, '/'))
+          const dt = new Date(toMs(dateStr))   // 2026-12-13 D30：统一时间解析口径
           const wd = (dt.getDay() + 6) % 7
           if (!isNaN(wd)) weekday = wd
         }

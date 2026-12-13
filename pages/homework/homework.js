@@ -15,6 +15,7 @@
 //   故作业一次拉全量（pageSize=100 上限）后前端分组；实验列表本就全量（上限 100）。
 const api = require('../../utils/api')
 const statusBadge = require('../../utils/statusBadge')
+const { toMs } = require('../../utils/date-format')   // 2026-12-13 D30：统一时间解析口径
 
 // 状态页签（2026-10-28：待提交 / 未批改 / 已批改 / 申诉）
 const STATUS_TABS = [
@@ -39,7 +40,7 @@ function fmtShort(iso) {
 /** 距截止剩余时间提示（iOS 兼容：- 和 T 替换为 / 与空格） */
 function remainTip(deadline) {
   if (!deadline) return { extra: '', extraWarn: false }
-  const t = new Date(String(deadline).replace(/-/g, '/').replace('T', ' '))
+  const t = new Date(toMs(deadline))
   if (isNaN(t.getTime())) return { extra: '', extraWarn: false }
   const ms = t.getTime() - Date.now()
   if (ms <= 0) return { extra: '已截止', extraWarn: false }
@@ -111,7 +112,7 @@ function mapAssignment(it) {
     status, statusText, badge, meta, extra, extraWarn, score,
     // 排序辅助（2026-12-02：不能提交的沉底）——_ended=已结束/已截止；_dl=截止时间戳
     _ended: ended,
-    _dl: it.deadline ? new Date(String(it.deadline).replace(/-/g, '/').replace('T', ' ')).getTime() || Infinity : Infinity,
+    _dl: it.deadline ? (toMs(it.deadline) || Infinity) : Infinity,
     url: '/pages/submission/submission?id=' + it.assignmentId
   }
 }
@@ -122,7 +123,7 @@ function mapExperiment(t) {
   let status, statusText, badge, meta = '', score = ''
   // 与作业同口径（2026-12-02）：任务归档（archived）→「已结束」不可交，覆盖补交设置；
   // closed 未开补交 → 学生视角等效已结束；published/closed+allow_late 过截止 → 可逾期补交
-  const dl = t.deadline ? new Date(String(t.deadline).replace(/-/g, '/').replace('T', ' ')).getTime() : Infinity
+  const dl = t.deadline ? toMs(t.deadline) : Infinity
   const overdue = dl != null && dl < Date.now()
   const allowLate = t.allow_late === true || t.allow_late === 1
   const closedLateOk = (t.status === 'closed' || t.status === 'published') && allowLate
@@ -188,7 +189,7 @@ function mapCourseDesign(it) {
   } else {
     status = 'ungraded'; statusText = '待批改'; badge = 'badge-info'
   }
-  const dl = Date.parse(String(it.deadline || '').replace(/-/g, '/'))
+  const dl = toMs(it.deadline)
   return {
     id: 'cd-' + it.designId,
     kind: '课程设计',
@@ -233,6 +234,8 @@ Page({
 
   /** 作业全量 + 实验全量 → 统一映射后按页签分组；并行拉我的课程供筛选下拉 */
   async loadAll() {
+    // 2026-12-13（报告 D26）：下拉刷新与切换页签可能并发，先返回的旧结果不得覆盖新结果
+    const seq = (this._loadSeq = (this._loadSeq || 0) + 1)
     this.setData({ loading: true })
     const all = []
     try {
@@ -240,12 +243,14 @@ Page({
       ;(((data && data.list) || [])).forEach((it) => all.push(mapAssignment(it)))
     } catch (e) {
       // request 层已 toast，实验部分照常
+      console.warn('[homework] 作业列表加载失败:', e && e.message)
     }
     try {
       const exps = await api.experiment.list()
       ;(Array.isArray(exps) ? exps : []).forEach((it) => all.push(mapExperiment(it)))
     } catch (e) {
       // request 层已 toast，作业部分照常
+      console.warn('[homework] 实验列表加载失败:', e && e.message)
     }
     // 2026-12-08 课程设计：与作业/实验统一分组，点进独立详情/提交页
     try {
@@ -253,7 +258,9 @@ Page({
       ;(((cds && cds.list) || [])).forEach((it) => all.push(mapCourseDesign(it)))
     } catch (e) {
       // request 层已 toast，不影响其它任务
+      console.warn('[homework] 课程设计列表加载失败:', e && e.message)
     }
+    if (seq !== this._loadSeq) return
     this.all = all
     // 课程筛选下拉（2026-11-11）：全部 + 我选的各门课程
     let courseOptions = [{ id: 0, name: '全部课程' }]
@@ -263,6 +270,7 @@ Page({
       courseOptions = courseOptions.concat(rows.map((c) => ({ id: c.courseId, name: c.courseName || '未命名课程' })))
     } catch (e) {
       // request 层已 toast，下拉回落「全部课程」
+      console.warn('[homework] 我的课程加载失败，筛选回落全部:', e && e.message)
     }
     // 作业列表接口不返回课程名，用「我的课程」表回填展示
     const nameById = {}

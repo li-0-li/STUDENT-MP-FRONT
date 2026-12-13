@@ -20,36 +20,13 @@ const STATUS_CLASS = {
 
 // 薄弱判定线，与后端 KpMastery.weak() 一致：<50
 const WEAK_LINE = 50
+// 2026-12-13（报告 D23）：AI 练习一次最多取几道题、出题失败最多重试几次
+const PRACTICE_MAX = 10
+const PRACTICE_RETRY_MAX = 3
 
-// 学期口径与 courses.js 保持一致：按首节课开课时间推导（弃用后端 semester 字段）
-function termOf(firstClassTime) {
-  if (!firstClassTime) return ''
-  const d = new Date(String(firstClassTime).replace(' ', 'T'))
-  if (isNaN(d.getTime())) return ''
-  const m = d.getMonth() + 1
-  const y = d.getFullYear()
-  if (m >= 8) return y + '-' + (y + 1) + '学年第一学期'
-  if (m === 1) return (y - 1) + '-' + y + '学年第一学期'
-  return (y - 1) + '-' + y + '学年第二学期'
-}
-
-function buildTermOptions(now) {
-  const d = now || new Date()
-  const m = d.getMonth() + 1
-  let curSy = m >= 8 ? d.getFullYear() : d.getFullYear() - 1
-  let curT = (m >= 8 || m === 1) ? 1 : 2
-  const opts = []
-  let sy = curSy, t = curT
-  for (let i = 0; i < 10; i++) {
-    if (t === 1) { t = 2; sy -= 1 } else { t = 1 }
-  }
-  for (let i = 0; i <= 10; i++) {
-    opts.push(sy + '-' + (sy + 1) + '学年第' + (t === 1 ? '一' : '二') + '学期')
-    if (t === 2) { t = 1; sy += 1 } else { t = 2 }
-  }
-  opts.push('全部')
-  return opts
-}
+// 学期口径已抽到 utils/term（2026-12-13 D20），与 courses / ai 页共用同一实现
+const { termOf, buildTermOptions } = require('../../utils/term')
+const { parseOptions } = require('../../utils/quiz')
 
 /** 本周学习时长（秒）→ 可读文案 */
 function formatStudyTime(profile) {
@@ -297,7 +274,12 @@ Page({
     // 只统计这门课的作业（作业列表自带 courseId）
     const hwList = (this._hwList || []).filter(function (it) { return it.courseId === courseId })
     const graded = hwList.filter(function (it) { return it.myScore != null })
-    const done = hwList.filter(function (it) { return it.myStatus }).length
+    // 2026-12-13 D32：草稿/被退回不算已完成（与 home.js 待办口径统一）；原直接判 myStatus 真值会偏大
+    const NOT_SUBMITTED = { draft: 1, returned: 1 }
+    const done = hwList.filter(function (it) {
+      const s = it.myStatus != null ? String(it.myStatus).toLowerCase() : ''
+      return s && !NOT_SUBMITTED[s]
+    }).length
     const avgScore = graded.length
       ? Math.round(graded.reduce(function (s, it) { return s + Number(it.myScore) }, 0) / graded.length)
       : (profile && profile.homeworkAvg != null ? Math.round(Number(profile.homeworkAvg)) : null)
@@ -620,9 +602,10 @@ Page({
             success: (r) => resolve(r.confirm)
           })
         })
-        if (wantRetry && depth < 3) {
-          // 沿用外层持有的锁直接递归，不提前释放（否则重试弹窗期间并发点击可重入）
-          return this.startPractice(depth + 1, true)
+        if (wantRetry && depth < PRACTICE_RETRY_MAX) {
+          // 2026-12-13 D33：必须 await —— 直接 return 会在递归 Promise 完成前先执行外层 finally
+          // （外层 isRetry=false），把 practiceStarting 提前置 false，重试期间可重入并发请求。
+          return await this.startPractice(depth + 1, true)
         }
       } else if (gen && gen.status === 'off') {
         wx.showToast({ title: gen.message || 'AI 出题未启用', icon: 'none' })
@@ -631,7 +614,7 @@ Page({
       const ids = []
       items.forEach(function (it) {
         (it.questionIds || []).forEach(function (q) {
-          if (ids.indexOf(q) < 0 && ids.length < 10) ids.push(q)
+          if (ids.indexOf(q) < 0 && ids.length < PRACTICE_MAX) ids.push(q)
         })
       })
       if (!ids.length) {
@@ -648,11 +631,9 @@ Page({
       const CHOICE = { single: 1, multi: 1, judge: 1 }
       const questions = (list || []).map(function (q) {
         const qtype = q.q_type
-        let opts = []
-        try { opts = q.options ? JSON.parse(q.options) : [] } catch (e) { opts = [] }
-        if (qtype === 'judge' && !opts.length) {
-          opts = [{ key: '正确', text: '正确' }, { key: '错误', text: '错误' }]
-        }
+        // 2026-12-13 D21：改用 utils/quiz 的 parseOptions（含 JSON 异常告警），判断题为空时补「正确/错误」
+        let opts = parseOptions(q.options)
+        if (qtype === 'judge' && !opts.length) opts = parseOptions(null, 'judge')
         return {
           questionId: q.question_id,
           qtype: qtype,
@@ -937,9 +918,7 @@ Page({
 
   // 按课程归类（课程名为空时归到「未分类」），qTypeName 由后端返回，前端不做题型映射
   groupWrong(items) {
-    // 回调用 function 声明时 this 不指向 Page 实例，必须先把 this 存下来，
-    // 否则回调里的 this.parseOptions 会报 "Cannot read properties of undefined"
-    const self = this
+    // 2026-12-13 D21：选项解析已移到 utils/quiz，本方法不再需要保存 this（原 self 已无用，删除）
     const map = {}
     const groups = []
     items.forEach(function (r) {
@@ -957,27 +936,13 @@ Page({
         qType: r.qType || '',
         qTypeName: r.qTypeName || '',
         answer: r.answer || '',
-        options: self.parseOptions(r.options),
+        options: parseOptions(r.options),
         lastWrongTime: (r.lastWrongTime || '').slice(0, 10)
       })
     })
     return groups
   },
 
-  /**
-   * 解析题干选项 JSON。
-   * 后端原样返回 question.options（形如 [{"key":"A","text":"2"}]），
-   * 判断题与填空题该列为 NULL，统一降级为空数组，避免模板里再判 null。
-   */
-  parseOptions(raw) {
-    if (!raw) return []
-    try {
-      const arr = typeof raw === 'string' ? JSON.parse(raw) : raw
-      return Array.isArray(arr) ? arr : []
-    } catch (e) {
-      return []
-    }
-  },
 
   onWrongCourseChange(e) {
     this.setData({ wrongCourseIndex: Number(e.detail.value) })

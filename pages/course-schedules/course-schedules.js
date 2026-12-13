@@ -2,6 +2,7 @@
 // 与课程详情页「上课安排」同一数据源/同一形态（utils/week-mount.js），
 // 差异仅在本页展示全部周块，详情页只展示当前周。
 const { loadWeekMount, openItem } = require('../../utils/week-mount')
+const { safeDecode } = require('../../utils/url')
 
 Page({
   data: {
@@ -17,7 +18,7 @@ Page({
     const o = options || {}
     this.courseId = Number(o.courseId || 0)
     if (o.courseName) {
-      this.setData({ courseName: decodeURIComponent(o.courseName) })
+      this.setData({ courseName: safeDecode(o.courseName) })
     }
     if (!this.courseId) {
       wx.showToast({ title: '缺少课程参数', icon: 'none' })

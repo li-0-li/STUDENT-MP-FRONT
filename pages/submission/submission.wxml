@@ -97,7 +97,7 @@
     <!-- 题目作答情况：题面 + 选项 + 我的作答 + 对错/正确答案/解析（批改中只看得到作答） -->
     <block wx:if="{{hw.questions}}">
       <view class="section-title">题目作答情况</view>
-      <view wx:for="{{hw.questions}}" wx:key="q" class="sm-q">
+      <view wx:for="{{hw.questions}}" wx:key="id" class="sm-q">
         <view class="between sm-q-head">
           <view class="sm-q-title">{{item.q}}</view>
           <view wx:if="{{item.correct === true}}" class="badge badge-success sm-q-score">✓ {{item.gotScore}}/{{item.maxScore}}</view>

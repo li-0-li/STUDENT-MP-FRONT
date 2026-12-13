@@ -3,6 +3,7 @@
 // 已移至「上课安排」（详情页当前周）与「全部排课」页（course-schedules）。
 // 数据：GET /courses/{id}/detail 的 weeks（章节标题列表）
 const api = require('../../utils/api')
+const { safeDecode } = require('../../utils/url')
 
 Page({
   data: {
@@ -19,7 +20,7 @@ Page({
       return
     }
     if (o.courseName) {
-      wx.setNavigationBarTitle({ title: decodeURIComponent(o.courseName), fail: function () {} })
+      wx.setNavigationBarTitle({ title: safeDecode(o.courseName), fail: function () {} })
     }
     this.load()
   },

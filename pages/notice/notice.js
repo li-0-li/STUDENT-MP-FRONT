@@ -19,26 +19,9 @@ const TABS = [
   { key: 'maint', label: '系统' }
 ]
 
-// 时间解析（后端形如 2026-09-29T09:00:00，'-' 转 '/' 兼容 iOS）
-function parseISO(iso) {
-  if (!iso) return null
-  return new Date(String(iso).replace('T', ' ').replace(/-/g, '/'))
-}
-
-function pad(n) { return ('0' + n).slice(-2) }
-
 // 列表时间展示：今天→HH:mm，昨天→昨天，同年→MM-DD，跨年→YYYY-MM-DD
-function fmtListTime(iso) {
-  const d = parseISO(iso)
-  if (!d) return ''
-  const now = new Date()
-  const sameDate = (a, b) => a.getFullYear() === b.getFullYear() && a.getMonth() === b.getMonth() && a.getDate() === b.getDate()
-  const yesterday = new Date(now.getFullYear(), now.getMonth(), now.getDate() - 1)
-  if (sameDate(d, now)) return pad(d.getHours()) + ':' + pad(d.getMinutes())
-  if (sameDate(d, yesterday)) return '昨天'
-  if (d.getFullYear() === now.getFullYear()) return pad(d.getMonth() + 1) + '-' + pad(d.getDate())
-  return d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate())
-}
+// 2026-12-13 D19/D30：原为本页私有 parseISO + fmtListTime，改走 utils/date-format 统一口径
+const { formatMessageTime } = require('../../utils/date-format')
 
 Page({
   data: {
@@ -60,7 +43,7 @@ Page({
           id: n.notice_id,
           type: n.biz_type || 'ann',
           title: n.title || '通知',
-          time: fmtListTime(n.create_time),
+          time: formatMessageTime(n.create_time),
           unread: !n.is_read,
           content: n.content || ''
         }, TYPE_META[n.biz_type] || TYPE_META.ann)
@@ -68,6 +51,7 @@ Page({
       this.applyFilter()
     } catch (e) {
       // request 层已 toast
+      console.warn('[notice] 通知列表加载失败:', e && e.message)
       this.setData({ loading: false })
     }
   },
@@ -97,10 +81,16 @@ Page({
       showCancel: false
     })
     if (n.unread) {
-      this.setData({ ['notices[' + idx + '].unread']: false })
+      // 2026-12-13 D28：乐观置已读，失败回滚（列表项 + 过滤源同步还原）
       const all = this.allNotices.find((a) => a.id === id)
+      this.setData({ ['notices[' + idx + '].unread']: false })
       if (all) all.unread = false
-      api.message.markRead({ noticeIds: [id] }).catch(() => {})
+      const that = this
+      api.message.markRead({ noticeIds: [id] }).catch((err) => {
+        console.warn('[notice] 标记已读失败，回滚红点:', err && err.message)
+        if (all) all.unread = true
+        that.setData({ ['notices[' + idx + '].unread']: true })
+      })
     }
   },
 

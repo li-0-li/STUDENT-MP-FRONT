@@ -3,13 +3,9 @@
 // 接入：api.user.me（表 2-14 当前用户信息）；学习统计取自
 //   api.course.listMine（表 3-1 已选课程数）+ api.homework.list（表 3-5 已交作业/平均分）
 const api = require('../../utils/api')
-const { FILE_BASE_URL } = require('../../utils/config')
-
-// 头像地址：相对路径（如 /files/avatar/xx.png）拼静态文件根地址
-function avatarUrl(u) {
-  if (!u) return ''
-  return /^https?:\/\//i.test(u) ? u : FILE_BASE_URL + u
-}
+// 2026-12-13 D19：头像规则改用 utils/format；本页允许任意相对路径（relativeAny），与原行为一致
+const { avatarUrl: avatarUrlBase } = require('../../utils/format')
+function avatarUrl(u) { return avatarUrlBase(u, { relativeAny: true }) }
 
 Page({
   data: {
@@ -66,8 +62,17 @@ Page({
       const courses = await api.course.listMine({ page: 1, pageSize: 1 })
       const hw = await api.homework.list({ page: 1, pageSize: 100 })
       const hwList = (hw && hw.list) || []
-      const submitted = hwList.filter(function (it) { return it.myStatus })
-      const scores = submitted.map(function (it) { return it.myScore }).filter(function (s) { return typeof s === 'number' })
+      // 2026-12-13 D32：与首页待办口径一致（home.js「st 非空且非 draft/returned 才算已提交」），
+      // 原 filter(it => it.myStatus) 把草稿与被退回也算作「已交」，数字偏大；
+      // 分数可能是字符串，统一 Number 归一化后再参与平均分
+      const NOT_SUBMITTED = { draft: 1, returned: 1 }
+      const submitted = hwList.filter(function (it) {
+        const s = it.myStatus != null ? String(it.myStatus).toLowerCase() : ''
+        return s && !NOT_SUBMITTED[s]
+      })
+      const scores = submitted.map(function (it) { return it.myScore })
+        .filter(function (s) { return s != null && s !== '' && !isNaN(Number(s)) })
+        .map(function (s) { return Number(s) })
       const avg = scores.length ? Math.round(scores.reduce(function (a, b) { return a + b }, 0) / scores.length) : 0
       this.setData({
         stats: [

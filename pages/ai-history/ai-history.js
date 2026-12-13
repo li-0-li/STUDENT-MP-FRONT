@@ -6,6 +6,7 @@
 // 交互：会话列表 → 点击某条会话跳回 AI 答疑页，载入该会话问答并可继续对话（2026-12-09 改为续聊）。
 // 注意：接口出参为下划线风格（first_question / qa_count / last_time / hit_knowledge）。
 const api = require('../../utils/api')
+const { safeDecode } = require('../../utils/url')
 
 /** ISO 时间 → 「MM-DD HH:mm」 */
 function fmtTime(s) {
@@ -22,7 +23,7 @@ Page({
   onLoad(options) {
     const o = options || {}
     this.courseId = Number(o.courseId || 0) || null
-    const courseName = o.courseName ? decodeURIComponent(o.courseName) : ''
+    const courseName = safeDecode(o.courseName)
     this.setData({ courseName })
     if (courseName) {
       wx.setNavigationBarTitle({ title: courseName + ' · 历史会话' })

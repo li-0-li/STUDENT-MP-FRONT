@@ -89,7 +89,9 @@ Page({
       ;(info.keys || []).forEach((k) => {
         if (k !== 'itap_token' && k !== 'itap_role') wx.removeStorageSync(k)
       })
-    } catch (e) {}
+    } catch (e) {
+      console.warn('[settings] 清理缓存失败:', e && e.message)
+    }
     this.setData({ cacheSize: '0.0 MB' })
     wx.showToast({ title: '缓存已清除', icon: 'success' })
   },

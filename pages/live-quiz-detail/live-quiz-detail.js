@@ -3,6 +3,7 @@
 //      左右「上一题 / 下一题」按钮（首题隐藏上一题，末题隐藏下一题）
 //      系统返回键 → 回到本次测试的答题情况页（navigateBack）
 const api = require('../../utils/api')
+const { parseOptions } = require('../../utils/quiz')
 
 Page({
   data: {
@@ -25,7 +26,7 @@ Page({
       const answers = (r.answers || []).map((a) => {
         const mine = String(a.myAnswer || '').split(',').map((s) => s.trim()).filter(Boolean)
         const right = String(a.rightAnswer || '').split(',').map((s) => s.trim()).filter(Boolean)
-        const options = this.parseOptions(a.options, a.qType).map((op) => Object.assign({}, op, {
+        const options = parseOptions(a.options, a.qType).map((op) => Object.assign({}, op, {
           mine: mine.indexOf(op.key) >= 0,
           right: right.indexOf(op.key) >= 0
         }))
@@ -43,16 +44,8 @@ Page({
     }
   },
 
-  // 按题型渲染选项：single → 题库 options；judge → 固定 正确/错误；其余无选项题型 → 无选项卡（只显示文字作答行）
-  parseOptions(raw, qType) {
-    if (qType === 'judge') return [{ key: '正确', text: '正确' }, { key: '错误', text: '错误' }]
-    if (!raw) return []
-    let arr = raw
-    if (typeof raw === 'string') {
-      try { arr = JSON.parse(raw) } catch (e) { arr = [] }
-    }
-    return Array.isArray(arr) ? arr : []
-  },
+  // 按题型渲染选项（2026-12-13 D21：解析逻辑统一到 utils/quiz）
+  // single → 题库 options；judge → 固定 正确/错误；其余无选项题型 → 无选项卡（只显示文字作答行）
 
   // swiper 滑动：左滑下一题 / 右滑上一题
   onSwiper(e) {

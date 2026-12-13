@@ -7,16 +7,8 @@
 //         右上角红叉可取消、头像下方姓名）；「发送邀请」统一批量 POST invitations；
 //         已在群的人结果卡片显示「已在群聊」不可添加
 const api = require('../../utils/api')
-const FILE_BASE = require('../../utils/config').FILE_BASE_URL
-
-/** 头像 URL 归一（2026-11-13）：http 原样；/api·/files 开头拼静态根；其余形态返回空走默认头像 */
-function avatarUrl(u) {
-  if (!u) return ''
-  const s = String(u).trim()
-  if (/^https?:\/\//i.test(s)) return s
-  if (s.indexOf('/api/') === 0 || s.indexOf('/files/') === 0) return FILE_BASE + s
-  return ''
-}
+// 2026-12-13 D19：avatarUrl 改用 utils/format 共用实现（默认口径：仅 /api、/files 前缀拼静态根）
+const { avatarUrl } = require('../../utils/format')
 
 Page({
   data: {
@@ -86,9 +78,12 @@ Page({
 
   // 调 search-user（本校学生+教师全校可搜），结果标记 inGroup / added
   async doInviteSearch(kw) {
+    // 2026-12-13（报告 D26）：关键字连续变化时只认最后一次的结果，避免旧响应覆盖新列表
+    const seq = (this._searchSeq = (this._searchSeq || 0) + 1)
     this.setData({ searching: true })
     try {
       const res = await api.message.searchUser(kw)
+      if (seq !== this._searchSeq) return
       const inGroupIds = this.data.inGroupIds
       const selected = this.data.selected
       const results = ((res && res.list) || []).map(function (u) {
@@ -104,6 +99,8 @@ Page({
       })
       this.setData({ searchResults: results, searching: false, searchDone: true })
     } catch (e) {
+      console.warn('[contacts] 搜索用户失败:', e && e.message)
+      if (seq !== this._searchSeq) return
       this.setData({ searchResults: [], searching: false, searchDone: true })
     }
   },
@@ -112,7 +109,10 @@ Page({
     try {
       const u = await api.user.me()
       this.setData({ meId: u && u.userId })
-    } catch (e) { /* request 层已 toast */ }
+    } catch (e) {
+      // request 层已 toast（D18：留日志便于定位）
+      console.warn('[contacts] 请求失败:', e && e.message)
+    }
     this.loadCourses()
   },
 
@@ -241,7 +241,10 @@ Page({
     try {
       const conv = await api.message.create({ convType: 'direct', targetUserId: s.studentId })
       this.backAndOpen(conv && conv.conversationId, (conv && (conv.title || conv.peerName)) || s.name)
-    } catch (e) { /* request 层已 toast */ }
+    } catch (e) {
+      // request 层已 toast（D18：留日志便于定位）
+      console.warn('[contacts] 请求失败:', e && e.message)
+    }
   },
 
   // 建群：弹窗输入群名 → 提交
@@ -275,7 +278,10 @@ Page({
       })
       wx.showToast({ title: '群聊已创建', icon: 'success' })
       this.backAndOpen(conv && conv.conversationId, title)
-    } catch (e) { /* request 层已 toast */ }
+    } catch (e) {
+      // request 层已 toast（D18：留日志便于定位）
+      console.warn('[contacts] 请求失败:', e && e.message)
+    }
   },
 
   // 邀请入群（2026-11-24）：批量逐人 POST invitations；结果汇总提示

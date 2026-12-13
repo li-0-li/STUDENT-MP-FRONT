@@ -2,6 +2,8 @@
 // 用法：?quizId=x 正常作答（提交后 redirectTo 答题情况页）
 // 接入：quizSheet 作答卷（不带标准答案）→ quizSubmit 提交（后端客观题规则判分）
 const api = require('../../utils/api')
+const { safeDecode } = require('../../utils/url')
+const { parseOptions } = require('../../utils/quiz')
 
 Page({
   data: {
@@ -18,7 +20,7 @@ Page({
     const quizId = Number(options.quizId || 0)
     this.setData({ quizId })
     if (options.title) {
-      wx.setNavigationBarTitle({ title: decodeURIComponent(options.title) })
+      wx.setNavigationBarTitle({ title: safeDecode(options.title) })
     }
     this.loadSheet()
   },
@@ -37,7 +39,7 @@ Page({
         qType: q.qType,
         multi: q.qType === 'multi',
         content: q.content || '',
-        options: this.parseOptions(q.options, q.qType).map((op) => Object.assign({}, op, { sel: false })),
+        options: parseOptions(q.options, q.qType).map((op) => Object.assign({}, op, { sel: false })),
         picked: q.qType === 'multi' ? [] : ''
       }))
       this.setData({
@@ -53,18 +55,9 @@ Page({
     }
   },
 
-  // 按题型渲染选项：
+  // 按题型渲染选项（2026-12-13 D21：解析逻辑统一到 utils/quiz，本档与 live-quiz-detail 共用）：
   //   single → 题库 options JSON [{key,text}]；judge → 固定 正确/错误 两个选项框；
   //   其余题型（填空/简答等无 options）→ 无选项，作答卷渲染文本输入框
-  parseOptions(raw, qType) {
-    if (qType === 'judge') return [{ key: '正确', text: '正确' }, { key: '错误', text: '错误' }]
-    if (!raw) return []
-    let arr = raw
-    if (typeof raw === 'string') {
-      try { arr = JSON.parse(raw) } catch (e) { arr = [] }
-    }
-    return Array.isArray(arr) ? arr : []
-  },
 
   // 选择答案：single/judge 单选直接记录；multi 多选 → 点选/取消切换 sel 标记
   pick(e) {

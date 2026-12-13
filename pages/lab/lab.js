@@ -6,6 +6,8 @@
 // 不再提供绕过表单的独立「上传报告」入口。
 // 注意：列表返回 Map，字段为下划线风格（task_id / course_name / sub_status / duplicate_rate …）
 const api = require('../../utils/api')
+const { safeDecode } = require('../../utils/url')
+const { toMs } = require('../../utils/date-format')   // 2026-12-13 D30：统一时间解析口径
 
 /** 时间 → 「MM-DD HH:mm」 */
 function fmtShort(iso) {
@@ -40,7 +42,7 @@ function mapTask(t) {
   // closed 未开补交 → 学生视角等效已结束；
   // published+过截止+未开补交 → 已结束（2026-12-03 口径B对齐，与详情页/后端 submit 同口径，仅未提交/退回态收）
   const allowLate = t.allow_late === true || t.allow_late === 1
-  const dl = t.deadline ? new Date(String(t.deadline).replace(/-/g, '/').replace('T', ' ')).getTime() : null
+  const dl = t.deadline ? toMs(t.deadline) : null   // 2026-12-13 D30：统一时间解析口径
   const overdue = dl != null && !isNaN(dl) && dl < Date.now()
   if (t.status === 'archived' || (t.status === 'closed' && !allowLate)
       || (overdue && !allowLate && (sub == null || sub === 'REVISION' || sub === 'RETURNED'))) {
@@ -76,7 +78,7 @@ Page({
   onLoad(options) {
     const o = options || {}
     this.courseId = Number(o.courseId || 0) || null
-    this.courseName = o.courseName ? decodeURIComponent(o.courseName) : ''
+    this.courseName = safeDecode(o.courseName)
     if (this.courseName) {
       wx.setNavigationBarTitle({ title: this.courseName + ' · 实验' })
     }
@@ -97,16 +99,20 @@ Page({
     }
   },
 
-  /** 表 3-18：已提交的报告逐条取详情，补教师批阅评语（best-effort，失败不影响列表） */
+  /** 表 3-18：已批阅的报告逐条取详情，补教师批阅评语（best-effort，失败不影响列表） */
   loadComments(labs) {
+    // 2026-12-13（报告 D27）：评语只有「已批阅」才会展示，先把状态过滤提前，
+    // 避免为每份已提交报告都发一次 detail 请求（原先是 N 次，现在只对已批阅发）
     labs.forEach((l, i) => {
-      if (!l.subId) return
+      if (!l.subId || l.statusText.indexOf('已批阅') !== 0) return
       api.experiment.detail(l.subId).then((d) => {
-        // 评语只在已批阅状态展示（退回意见在详情页以「退回原因」单独呈现）
-        if (d && d.comment && l.statusText.indexOf('已批阅') === 0) {
+        // 退回意见在详情页以「退回原因」单独呈现，这里只补评语
+        if (d && d.comment) {
           this.setData({ ['labs[' + i + '].comment']: '教师评语：' + d.comment })
         }
-      }).catch(() => {})
+      }).catch((e) => {
+        console.warn('[lab] 实验评语加载失败（不影响列表）:', e && e.message)
+      })
     })
   },
 

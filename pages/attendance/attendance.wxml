@@ -48,23 +48,26 @@
     </view>
   </view>
 
-  <!-- ④ 我的出勤统计 -->
+  <!-- ④ 我的出勤统计（2026-12-13 D31：无后端汇总接口，改空态，不再展示静态演示值） -->
   <view class="section-title">我的出勤统计</view>
-  <view class="stat-grid">
-    <view wx:for="{{stats}}" wx:key="key" class="card">
-      <view class="stat-num {{item.cls}}">{{item.num}}</view>
-      <view class="small muted">{{item.label}}</view>
+  <block wx:if="{{stats.length}}">
+    <view class="stat-grid">
+      <view wx:for="{{stats}}" wx:key="key" class="card">
+        <view class="stat-num {{item.cls}}">{{item.num}}</view>
+        <view class="small muted">{{item.label}}</view>
+      </view>
     </view>
-  </view>
-  <view class="card">
-    <view class="between mb8">
-      <text class="small strong">总出勤率</text>
-      <text class="small muted">{{rate}}%</text>
+    <view class="card">
+      <view class="between mb8">
+        <text class="small strong">总出勤率</text>
+        <text class="small muted">{{rate}}%</text>
+      </view>
+      <view class="progress"><view class="progress-fill" style="width:{{rate}}%"></view></view>
     </view>
-    <view class="progress"><view class="progress-fill" style="width:{{rate}}%"></view></view>
-  </view>
+  </block>
+  <view wx:else class="card small muted" style="text-align:center;">暂无考勤统计数据</view>
 
-  <!-- ⑤ 最近签到记录 -->
+  <!-- ⑤ 最近签到记录（同上，改空态） -->
   <view class="section-title">最近签到记录</view>
   <view wx:for="{{records}}" wx:key="index" class="card between">
     <view>
@@ -73,6 +76,7 @@
     </view>
     <view class="badge {{item.badge}}">{{item.result}}</view>
   </view>
+  <view wx:if="{{!records.length}}" class="card small muted" style="text-align:center;">暂无签到记录</view>
 </view>
 
 <!-- 拍照签到弹层 -->

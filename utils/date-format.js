@@ -19,6 +19,17 @@ function parseTime(iso) {
   return isNaN(d.getTime()) ? null : d
 }
 
+/**
+ * 时间 → 毫秒时间戳（2026-12-13，报告 D30）。
+ * 统一原先散落在 home/homework/lab/experiment-detail/attendance/live/notice 等页的
+ * `new Date(String(s).replace(/-/g,'/').replace('T',' '))` 手写口径，避免各处写法不一。
+ * 语义与旧代码逐字一致：无效/空 → NaN（调用方用 || Infinity、isNaN 等既有兜底处理）。
+ */
+function toMs(iso) {
+  if (iso === null || iso === undefined || iso === '') return NaN
+  return new Date(String(iso).replace('T', ' ').replace(/-/g, '/')).getTime()
+}
+
 function pad(n) { return ('0' + n).slice(-2) }
 
 function sameDate(a, b) {
@@ -81,4 +92,4 @@ function nowHM() {
   return pad(d.getHours()) + ':' + pad(d.getMinutes())
 }
 
-module.exports = { parseTime, formatMessageTime, formatHM, formatBubbleTime, formatDayLabel, dayKey, nowHM }
+module.exports = { parseTime, toMs, formatMessageTime, formatHM, formatBubbleTime, formatDayLabel, dayKey, nowHM }

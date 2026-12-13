@@ -7,36 +7,11 @@
 // 说明：提问耗时较长（最长 60s），发送后先上屏用户消息 + 「思考中」占位，回答到达后替换；
 //       超出每日配额时后端返回 429（request 层已 toast，页面追加失败气泡提示）。
 const api = require('../../utils/api')
+const { safeDecode } = require('../../utils/url')
 
-// 学期口径与 courses.js / analytics.js 保持一致：按首节课开课时间推导（弃用后端 semester 字段）
-function termOf(firstClassTime) {
-  if (!firstClassTime) return ''
-  const d = new Date(String(firstClassTime).replace(' ', 'T'))
-  if (isNaN(d.getTime())) return ''
-  const m = d.getMonth() + 1
-  const y = d.getFullYear()
-  if (m >= 8) return y + '-' + (y + 1) + '学年第一学期'
-  if (m === 1) return (y - 1) + '-' + y + '学年第一学期'
-  return (y - 1) + '-' + y + '学年第二学期'
-}
-
-function buildTermOptions(now) {
-  const d = now || new Date()
-  const m = d.getMonth() + 1
-  let curSy = m >= 8 ? d.getFullYear() : d.getFullYear() - 1
-  let curT = (m >= 8 || m === 1) ? 1 : 2
-  const opts = []
-  let sy = curSy, t = curT
-  for (let i = 0; i < 10; i++) {
-    if (t === 1) { t = 2; sy -= 1 } else { t = 1 }
-  }
-  for (let i = 0; i <= 10; i++) {
-    opts.push(sy + '-' + (sy + 1) + '学年第' + (t === 1 ? '一' : '二') + '学期')
-    if (t === 2) { t = 1; sy += 1 } else { t = 2 }
-  }
-  opts.push('全部')
-  return opts
-}
+// 学期口径已抽到 utils/term（2026-12-13 D20）：与 courses / analytics 页共用，
+// 原先「小时 10」的硬编码也随 TERM_YEARS_BACK 收敛
+const { termOf, buildTermOptions } = require('../../utils/term')
 
 // 通用快捷提问（进入页面即可一键发送）
 const QUICK_QUESTIONS = [
@@ -67,7 +42,7 @@ Page({
     this.asking = false                 // 思考中防重复发送
     // 从历史会话跳入续聊：暂存会话 ID 与课程，课程加载完后恢复该会话问答
     const o = options || {}
-    this.resumeSessionId = o.sessionId ? decodeURIComponent(o.sessionId) : ''
+    this.resumeSessionId = safeDecode(o.sessionId)
     this.resumeCourseId = Number(o.courseId || 0) || null
     this.loadCourses()
     api.user.me()
@@ -75,7 +50,9 @@ Page({
         const n = (me && (me.nickName || me.name)) || ''
         if (n) this.setData({ avatarChar: n.slice(0, 1) })
       })
-      .catch(() => {})
+      .catch((e) => {
+        console.warn('[ai] 我的资料加载失败，头像降级为默认字:', e && e.message)
+      })
   },
 
   // 加载「我学的课」作为知识库范围
@@ -93,6 +70,7 @@ Page({
       this.applyTerm(true)
     } catch (e) {
       // request 层已 toast
+      console.warn('[ai] 课程列表加载失败:', e && e.message)
       this.setData({ kbName: '课程加载失败' })
       return
     }
@@ -226,8 +204,9 @@ Page({
         this.sessionId = 'mp-' + Date.now() // 先换新会话，删除失败也不影响继续提问
         this.initSession()
         if (courseId && oldSessionId) {
-          api.ai.qaSessionDelete(oldSessionId, courseId).catch(() => {
-            // request 层已 toast；本地已清空，仅历史记录残留
+          api.ai.qaSessionDelete(oldSessionId, courseId).catch((e) => {
+            // request 层已 toast；本地已清空，仅历史记录残留（D18：留日志便于排查残留会话）
+            console.warn('[ai] 旧会话删除失败:', e && e.message)
           })
         }
       }
@@ -320,8 +299,9 @@ Page({
         this.setData({ ['messages[' + idx + '].feedback']: type })
         wx.showToast({ title: '感谢你的反馈', icon: 'none' })
       })
-      .catch(() => {
+      .catch((e) => {
         // request 层已 toast
+        console.warn('[ai] 反馈提交失败:', e && e.message)
       })
   },
 

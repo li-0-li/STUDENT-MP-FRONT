@@ -2,11 +2,14 @@
 // 结构：课堂状态卡（签到剩余/已签应到）→ 签到状态 → 选择签到方式 → 出勤统计 → 签到记录
 // 接入：api.classroom.enterStu（表 3-13，取节次）+ signinState / signin（表 3-14）
 //   signinTask.signTypes 决定各签到方式是否开启；expireAt 驱动「签到剩余」倒计时
-// 注：后端暂无「课堂列表/发现」接口，页面参数可传 sessionId 覆盖，未传时默认种子演示课堂 9001
-// 遗留：出勤统计/最近签到记录（stats/rate/records）后端无考勤汇总接口，暂保留静态演示值
+// 注：后端暂无「课堂列表/发现」接口，须由入口经 query 传 sessionId（如扫码签到链接）。
+//   2026-12-13（报告 D31）：原未传参时兜底到「种子演示课堂 9001」，会让所有人看到同一份假数据，
+//   现改为不兜底（sessionId=0 → 空态提示「未指定课堂」），不再请求后端。
+// 出勤统计/最近签到记录（stats/rate/records）：后端无考勤汇总接口，已改为空态（同上 D31）。
 const api = require('../../utils/api')
+const { toMs } = require('../../utils/date-format')   // 2026-12-13 D30：统一时间解析口径
 
-const DEFAULT_SESSION_ID = 9001
+const NO_SESSION_ID = 0
 
 const WAY_TEXT = { qr: '扫码签到', photo: '拍照签到', numeric: '数字口令', manual: '手动点名' }
 
@@ -17,7 +20,7 @@ Page({
   // 空操作：wxml 弹层卡片 catchtap 阻止冒泡到遮罩，避免点击卡片内容误关闭弹层
   noop() {},
   data: {
-    sessionId: DEFAULT_SESSION_ID,
+    sessionId: NO_SESSION_ID,
     loading: true,
     // 课堂状态卡（enter + signinState 填充）
     lesson: {
@@ -42,26 +45,18 @@ Page({
     ],
     openWays: '',       // 教师本次已开启方式名（提示条）
     modal: '',          // 当前弹层：photo / numeric / manual
-    // 我的出勤统计：后端无考勤汇总接口（仅 signinState 提供单次课堂数据），保留静态演示值
-    stats: [
-      { key: 'attend', label: '出勤', num: 26, cls: 'stat-ok' },
-      { key: 'late', label: '迟到', num: 3, cls: 'stat-warn' },
-      { key: 'absent', label: '缺勤', num: 1, cls: 'stat-err' }
-    ],
-    rate: 86,           // 出勤率（同上，静态演示值）
-    // 最近签到记录：同上，后端无签到历史查询接口，保留静态演示值
-    records: [
-      { course: '数据结构', date: '09-28', result: '出勤', badge: 'badge-success' },
-      { course: '高等数学 A', date: '09-25', result: '出勤', badge: 'badge-success' },
-      { course: '数据结构', date: '09-21', result: '迟到', badge: 'badge-warning' },
-      { course: '大学英语 III', date: '09-18', result: '缺勤', badge: 'badge-error' }
-    ]
+    // 我的出勤统计 / 最近签到记录（2026-12-13，报告 D31）：
+    // 后端无考勤汇总接口（signinState 仅提供单次课堂数据），原为静态演示值（26/3/1、86%），
+    // 所有学生看到同一份假数据。现改为空态展示，待后端汇总接口就绪后再接入。
+    stats: [],
+    rate: null,
+    records: []
   },
 
   onLoad(options) {
     this.countdownTimer = null
     this.loaded = false
-    this.setData({ sessionId: Number(options.sessionId) || DEFAULT_SESSION_ID })
+    this.setData({ sessionId: Number(options.sessionId) || NO_SESSION_ID })
     this.loadLesson()
   },
 
@@ -79,6 +74,20 @@ Page({
   async loadLesson() {
     this.setData({ loading: true })
     const sid = this.data.sessionId
+    // 2026-12-13（报告 D31）：无 sessionId 时不再兜底演示课堂，直接给空态，且不发无意义的请求
+    if (!sid) {
+      this.setData({
+        loading: false,
+        'lesson.course': '未指定课堂',
+        'lesson.week': '',
+        'lesson.teacher': '',
+        'lesson.room': '',
+        'lesson.section': '',
+        'lesson.countdown': '--:--'
+      })
+      this.loaded = false
+      return
+    }
     const jobs = [
       // 2026-12-13：原误用 api.classroom.enter（不存在，应是教师开课端点），
       // 改用 enterStu（表 3-13 学生进入课堂，api.js:112），否则同步抛 TypeError 致签到页卡死（报告 D01）
@@ -92,7 +101,10 @@ Page({
           'lesson.section': (s.period_no || '') + ' 节',
           'lesson.week': week
         })
-      }).catch(() => { /* request 层已 toast */ }),
+      }).catch((e) => {
+        // request 层已 toast
+        console.warn('[attendance] 课堂信息加载失败:', e && e.message)
+      }),
       this.refreshState()
     ]
     await Promise.all(jobs)
@@ -140,8 +152,8 @@ Page({
       this.setData({ 'lesson.countdown': this.data.signed ? '已签到' : '未开启' })
       return
     }
-    // iOS 兼容：'2026-10-09T23:59:59' → '2026/10/09 23:59:59'
-    const end = new Date(String(expireAt).replace('T', ' ').replace(/-/g, '/')).getTime()
+    // iOS 兼容：'2026-10-09T23:59:59' → '2026/10/09 23:59:59'（2026-12-13 D30：统一走 toMs）
+    const end = toMs(expireAt)
     // 2026-12-13：非法 expireAt 会得到 NaN，原实现显示 "aN:aN" 且每秒 setData（报告 D12）
     if (!end || isNaN(end)) {
       this.setData({ 'lesson.countdown': '—' })

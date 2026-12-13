@@ -11,6 +11,7 @@
 const api = require('../../utils/api')
 const auth = require('../../utils/auth')
 const config = require('../../utils/config')
+const { toMs } = require('../../utils/date-format')   // 2026-12-13 D30：统一时间解析口径
 const STATE_POLL = 8000    // 签到状态 + 测试状态轮询间隔
 const ROSTER_POLL = 10000  // 花名册轮询间隔（教师加分/标迟到后自动刷新）
 
@@ -102,7 +103,7 @@ function normalizeAnnStroke(s) {
 /** '2026-10-08 10:25:05' 或 ISO → 分钟时间戳（比较截止用） */
 function toTs(s) {
   if (!s) return 0
-  return new Date(String(s).replace('T', ' ').replace(/-/g, '/')).getTime()
+  return toMs(s)   // 2026-12-13 D30：统一时间解析口径
 }
 
 Page({
@@ -193,7 +194,12 @@ Page({
   /** 当前课堂发现：按我的选课解析进行中的课堂；教师未开课 → 空态 */
   async resolveCurrent() {
     let cur = null
-    try { cur = await api.classroom.current() } catch (e) { /* request 层已 toast */ }
+    try {
+      cur = await api.classroom.current()
+    } catch (e) {
+      // request 层已 toast（D18：留日志便于定位进课堂失败原因）
+      console.warn('[live] 当前课堂信息加载失败:', e && e.message)
+    }
     // 兼容驼峰/下划线两种键名（后端返回 session_id）；教师未开课时后端返回 null，需判空避免进入空态时崩溃
     const sid = Number((cur && (cur.sessionId || cur.session_id)) || 0)
     if (sid > 0) {
@@ -228,9 +234,11 @@ Page({
     this.fullCtx = null
     // 实时语音清理（2026-11-20）：卸载推流组件释放麦克风占用；拉流随页面销毁自动释放
     // 2026-11-23 桥接模式：BackgroundAudioManager 是全局单例，离开课堂必须显式停掉
-    if (this.bgm) { try { this.bgm.stop(); } catch (e) {} this.bgm = null }
-    if (this.uplinkWs) { try { this.uplinkWs.close({}); } catch (e) {} this.uplinkWs = null }
-    if (this.recorder) { try { this.recorder.stop(); } catch (e) {} this.recorder = null }
+    // 注（2026-12-13 D18）：此处的 catch 是「清理动作」最佳努力语义——组件可能已处于停止/关闭态，
+    // 属预期异常，若打日志会在每次退课时刷屏，故保留静默（非漏日志）。
+    if (this.bgm) { try { this.bgm.stop(); } catch (e) { /* 已在停止态 */ } this.bgm = null }
+    if (this.uplinkWs) { try { this.uplinkWs.close({}); } catch (e) { /* 已关闭 */ } this.uplinkWs = null }
+    if (this.recorder) { try { this.recorder.stop(); } catch (e) { /* 已在停止态 */ } this.recorder = null }
     if (this.data.audioMicOn) this.setData({ audioMicOn: false, audioPushUrl: '' })
     this.setData({ audioPullUrl: '', audioStreamUrl: '' })
   },

@@ -1,16 +1,9 @@
 // 群成员页（期2）—— 从聊天浮层标题进入，列出该会话全部活跃成员
 // 接口：messageApi.members（GET /conversations/{id}/members，非成员 403）
 const api = require('../../utils/api')
-const FILE_BASE = require('../../utils/config').FILE_BASE_URL
-
-/** 头像 URL 归一（2026-11-12）：http 原样；/api·/files 开头拼静态根；不可读形态返回空 */
-function avatarUrl(u) {
-  if (!u) return ''
-  const s = String(u).trim()
-  if (/^https?:\/\//i.test(s)) return s
-  if (s.indexOf('/api/') === 0 || s.indexOf('/files/') === 0) return FILE_BASE + s
-  return ''
-}
+const { safeDecode } = require('../../utils/url')
+// 2026-12-13 D19：avatarUrl 改用 utils/format 共用实现
+const { avatarUrl } = require('../../utils/format')
 
 Page({
   // 空操作：wxml 弹层卡片 catchtap 阻止冒泡到遮罩，避免点击卡片内容误关闭弹层
@@ -29,8 +22,8 @@ Page({
     // 群信息（2026-11-16）：name/avatar 由消息页 openMembers 传入
     // courseId（2026-11-24）：邀请入群用的课程范围（该群所属课程）
     this.courseId = Number(options.courseId || 0)
-    const name = decodeURIComponent(options.name || '')
-    const avatar = decodeURIComponent(options.avatar || '')
+    const name = safeDecode(options.name)
+    const avatar = safeDecode(options.avatar)
     this.setData({ groupName: name, groupAvatar: avatar, groupInitial: name.slice(0, 1) })
     wx.setNavigationBarTitle({ title: '群成员', fail: function () {} })
   },
@@ -155,7 +148,10 @@ Page({
           if (cid && page && page.openChatAfterLoad) page.openChatAfterLoad(cid, p.name)
         }
       })
-    } catch (e) { /* request 层已 toast */ }
+    } catch (e) {
+      // request 层已 toast（D18：留日志便于定位）
+      console.warn('[members] 请求失败:', e && e.message)
+    }
   }
   ,
   // 头像加载失败兜底（2026-11-16）：binderror 切默认头像
@@ -183,7 +179,7 @@ Page({
           wx.showToast({ title: (r && r.message) || '已移出群聊', icon: 'success' })
           that.setData({ profile: null })
           that.load()
-        }).catch(function () {})
+        }).catch(function (e) { console.warn('[members] 成员操作失败:', e && e.message) })
       }
     })
   },
@@ -202,7 +198,7 @@ Page({
         api.message.dissolve(that.conversationId).then(function () {
           wx.showToast({ title: '群聊已解散', icon: 'success' })
           setTimeout(function () { wx.navigateBack({ fail: function () {} }) }, 900)
-        }).catch(function () {})
+        }).catch(function (e) { console.warn('[members] 成员操作失败:', e && e.message) })
       }
     })
   }

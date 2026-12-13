@@ -15,7 +15,7 @@
         <view class="small muted cs-group-title">本周共用（未绑定课次）</view>
         <view wx:for="{{w.common.items}}" wx:key="id" wx:for-item="it" class="cs-item"
               bindtap="openItem" data-kind="{{it.kind}}" data-id="{{it.id}}"
-              data-url="{{it.url}}" data-type="{{it.fileType}}">
+              data-url="{{it.url}}" data-type="{{it.fileType}}" data-name="{{it.name}}">
           <text class="cs-ico">{{it.icon}}</text>
           <text class="cs-item-name">{{it.name}}</text>
           <view class="badge {{it.badge}}">{{it.statusText}}</view>
@@ -35,7 +35,7 @@
         <view wx:if="{{l.items.length}}" class="cs-lesson-body">
           <view wx:for="{{l.items}}" wx:key="id" wx:for-item="it" class="cs-item"
                 bindtap="openItem" data-kind="{{it.kind}}" data-id="{{it.id}}"
-                data-url="{{it.url}}" data-type="{{it.fileType}}">
+                data-url="{{it.url}}" data-type="{{it.fileType}}" data-name="{{it.name}}">
             <text class="cs-ico">{{it.icon}}</text>
             <text class="cs-item-name">{{it.name}}</text>
             <text class="cs-item-meta">{{it.meta}}</text>

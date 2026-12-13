@@ -7,6 +7,7 @@
 // 题目作答明细 / AI 初判分 / 教师评语后端暂未提供，对应区块仅在数据存在时展示。
 const api = require('../../utils/api')
 const statusBadge = require('../../utils/statusBadge')
+const fileNames = require('../../utils/file-names')   // 2026-12-13：附件真名映射（修复显示 UUID）
 
 /** myStatus → 展示状态（2026-12-03 标识统一：文案/色值收敛到 utils/statusBadge，页内只保留 editable 等业务位） */
 function mapStatus(it) {
@@ -142,6 +143,7 @@ Page({
       if (!d) return
       const graded = !!d.graded
       const questions = (d.questions || []).map((q, i) => ({
+        id: i + 1,   // 2026-12-13 D22：稳定 wx:key（题目顺序固定，原用题面文本作 key 可重复）
         q: (i + 1) + '. [' + (q.typeText || '题目') + '] ' + (q.content || ''),
         options: (q.options || []).map((o) => (o.key != null ? o.key + '. ' : '') + (o.text || o)),
         myAnswer: this.fmtAnswer(q.myAnswer),
@@ -169,6 +171,7 @@ Page({
     try {
       const qs = (await api.homework.questions(this.assignmentId)) || []
       const questions = qs.map((q, i) => ({
+        id: i + 1,   // 2026-12-13 D22：稳定 wx:key
         q: (i + 1) + '. [' + (q.typeText || '题目') + '] ' + (q.content || ''),
         options: (q.options || []).map((o) => (o.key != null ? o.key + '. ' : '') + (o.text || o)),
         myAnswer: '未作答',
@@ -334,11 +337,16 @@ Page({
   /** 上传附件 → resolve 文件 URL。统一走 utils/request.js 的 upload（401 已统一拦截跳登录）。
    *  reject(msg) 时 msg=null 表示已跳登录页（不再重复 toast），其余为错误文案。 */
   _uploadFile(f) {
-    return api.courseDesign.upload(f.path).then((data) => {
-      if (data && data.url) return data.url
+    // 2026-12-13：上报真实文件名——小程序 multipart 文件名是临时路径（32 位 hex），
+    // 不上报则后端 resource_file.file_name 只能是临时名，重进页面/下载都显示 UUID
+    return api.courseDesign.upload(f.path, f.name).then((data) => {
+      let url = ''
+      if (data && data.url) url = data.url
       // 兼容只回 objectKey 的后端版本：组装稳定代理 URL
-      if (data && data.objectKey) return '/api/v1/files/obj/' + data.objectKey
-      throw '附件上传失败，请重试'
+      else if (data && data.objectKey) url = '/api/v1/files/obj/' + data.objectKey
+      if (!url) throw '附件上传失败，请重试'
+      fileNames.remember(url, (data && data.fileName) || f.name)
+      return url
     }).catch((e) => {
       // request 层已在 401 时跳登录并标记 handled；转为 null 供调用方跳过重复 toast
       if (e && e.handled) throw null

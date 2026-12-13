@@ -5,6 +5,8 @@
 //   导学视频（detail.introVideo）不属于课次资源，不参与挂载。
 const api = require('./api')
 const { FILE_BASE_URL } = require('./config')
+const { fmtBytes } = require('./format')   // 2026-12-13 D19：字节格式化改用共用实现
+const fileNames = require('./file-names')  // 2026-12-13：打开文档用真实文件名
 
 /** 截止/提交时间 → 「YYYY-MM-DD」 */
 function fmtDate(iso) {
@@ -15,15 +17,6 @@ function fmtDate(iso) {
 function fmtClassTime(iso) {
   if (!iso) return ''
   return String(iso).replace('T', ' ').slice(5, 16)
-}
-
-/** 字节 → B/KB/MB */
-function fmtBytes(n) {
-  n = Number(n) || 0
-  if (n <= 0) return ''
-  if (n < 1024) return n + 'B'
-  if (n < 1024 * 1024) return (n / 1024).toFixed(1) + 'KB'
-  return (n / 1024 / 1024).toFixed(1) + 'MB'
 }
 
 // 资源形态图标（doc文档/video视频/image图片/table表格/quiz题库）
@@ -200,8 +193,13 @@ function openItem(e) {
         url: d.url,
         success(res) {
           wx.hideLoading()
-          wx.openDocument({ filePath: res.tempFilePath, showMenu: true,
-            fail() { wx.showToast({ title: '该文件类型暂不支持预览', icon: 'none' }) } })
+          // 2026-12-13：用真实文件名打开——openDocument 的标题取自路径末段，
+          // 直接传下载临时路径会显示对象名 UUID（课程内教师上传的课件/附件即此现象）
+          fileNames.openDocument(res.tempFilePath, {
+            name: d.name,
+            showMenu: true,
+            fail() { wx.showToast({ title: '该文件类型暂不支持预览', icon: 'none' }) }
+          })
         },
         fail() {
           wx.hideLoading()

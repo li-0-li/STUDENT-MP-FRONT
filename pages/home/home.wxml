@@ -34,24 +34,6 @@
   </view>
 
 
-  <!-- ④ 继续学习（最近学习资源；暂无接口，无数据时整块隐藏） -->
-  <block wx:if="{{continueLearn}}">
-    <view class="section-title">继续学习</view>
-    <view class="card" bindtap="go" data-url="{{continueLearn.url}}">
-    <view class="between">
-      <text class="small strong">{{continueLearn.course}} · {{continueLearn.chapter}}</text>
-      <view class="badge badge-info">{{continueLearn.status}}</view>
-    </view>
-    <view class="progress mt12">
-      <view class="progress-fill" style="width:{{continueLearn.progress}}%"></view>
-    </view>
-    <view class="between mt8">
-      <text class="small muted">进度 {{continueLearn.progress}}%</text>
-      <text class="small link">继续 →</text>
-    </view>
-  </view>
-  </block>
-
   <view class="section-title task-head">
     <text>我的任务</text>
     <view class="task-head-links">

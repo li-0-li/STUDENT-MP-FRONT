@@ -41,7 +41,7 @@
   <!-- 要求 / 交付物 / 评分细则 -->
   <view wx:if="{{design.requirements.length}}" class="card">
     <view class="cd-sec-title">✅ 具体要求</view>
-    <view wx:for="{{design.requirements}}" wx:key="index" class="small cd-row">
+    <view wx:for="{{design.requirements}}" wx:key="name" class="small cd-row">
       <text class="cd-dot">{{item.required ? '●' : '○'}}</text>
       <text class="cd-row-name">{{item.name}}</text>
       <text class="muted">{{item.content}}</text>
@@ -50,7 +50,7 @@
 
   <view wx:if="{{design.deliverables.length}}" class="card">
     <view class="cd-sec-title">📦 交付物</view>
-    <view wx:for="{{design.deliverables}}" wx:key="index" class="small cd-row">
+    <view wx:for="{{design.deliverables}}" wx:key="name" class="small cd-row">
       <text class="cd-row-name">{{item.name}}</text>
       <text class="muted">{{item.format}} · {{item.required ? '必交' : '选交'}}</text>
     </view>
@@ -58,7 +58,7 @@
 
   <view wx:if="{{design.scoreRubric.length}}" class="card">
     <view class="cd-sec-title">📊 评分细则</view>
-    <view wx:for="{{design.scoreRubric}}" wx:key="index" class="small cd-row">
+    <view wx:for="{{design.scoreRubric}}" wx:key="name" class="small cd-row">
       <text class="cd-row-name">{{item.name}}</text>
       <text class="muted">{{item.weight}}%</text>
     </view>
@@ -93,7 +93,7 @@
         <view class="small">教师评语</view>
         <view class="small mt4">{{submission.teacherComment}}</view>
       </view>
-      <view wx:for="{{answers}}" wx:key="index" class="small cd-body mt8">
+      <view wx:for="{{answers}}" wx:key="_k" class="small cd-body mt8">
         <block wx:if="{{item.type === 'text'}}">
           <view class="muted">{{item.name || '设计说明'}}</view>
           <view class="cd-body">{{item.content}}</view>
@@ -118,7 +118,7 @@
 
     <view class="card">
       <view class="cd-sec-title">📎 附件（最多 {{10 - files.length}} 个）</view>
-      <view wx:for="{{files}}" wx:key="index" class="cd-file-row small">
+      <view wx:for="{{files}}" wx:key="objectKey" class="cd-file-row small">
         <text bindtap="openFile" data-key="{{item.objectKey}}" data-name="{{item.name}}">📎 {{item.name}}</text>
         <text class="cd-file-del" catchtap="removeFile" data-index="{{index}}">✕</text>
       </view>

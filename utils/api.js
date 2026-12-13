@@ -78,8 +78,14 @@ const courseDesignApi = {
   mySubmission: (designId) => request.get('/v1/course-designs/' + designId + '/submission'),
   /** 提交 / 退回后重交：answers=[{type:'text'|'file',...}] */
   submit: (designId, data) => request.post('/v1/course-designs/' + designId + '/submissions', data),
-  /** 课程设计附件上传（bizType=RESOURCE，后端返回 objectKey，不落预签名 url） */
-  upload: (filePath) => request.upload('/v1/files/upload', filePath, 'file', { bizType: 'RESOURCE' })
+  /** 课程设计附件上传（bizType=RESOURCE，后端返回 objectKey，不落预签名 url）
+   *  2026-12-13：originalName 上报真实文件名——小程序 multipart 文件名是临时路径（32 位 hex），
+   *  不上报则后端只能拿临时名当原名，页面/下载处一律显示 UUID（后端 FileController:96 已支持该参数） */
+  upload: (filePath, originalName) => {
+    const extra = { bizType: 'RESOURCE' }
+    if (originalName) extra.originalName = originalName
+    return request.upload('/v1/files/upload', filePath, 'file', extra)
+  }
 }
 
 /* ===== 课表（表 3-12，学生专用，走课程模块） ===== */
@@ -252,7 +258,13 @@ const messageApi = {
     .then((r) => unwrapMsgList(r).map(msgCompat)),
   /** 上传聊天图片/附件（期3）：POST /api/v1/files/upload（multipart，字段名 file）→ {fileUrl,fileName,…}
    *  2026-11-16 必传 bizType=CHAT：对象名落 CHAT/ 前缀（教师端附件规则只认 CHAT/，默认 RESOURCE 会导致教师PC看不到学生MP发的图） */
-  uploadFile: (filePath) => request.upload('/v1/files/upload', filePath, 'file', { bizType: 'CHAT' }),
+  uploadFile: (filePath, originalName) => {
+    // 2026-12-13：除 ensureNicePath 复制改名外，再显式上报 originalName，
+    // 避免部分机型复制失败时服务端仍存到随机临时名
+    const extra = { bizType: 'CHAT' }
+    if (originalName) extra.originalName = originalName
+    return request.upload('/v1/files/upload', filePath, 'file', extra)
+  },
   /** 撤回消息（已有接口，期3 前端接入）：POST /api/v1/messages/{messageId}/recall（本人 + 24h 内） */
   recall: (messageId) => request.post('/v1/messages/' + messageId + '/recall'),
   /** 举报消息（期4）：POST /api/v1/messages/{messageId}/report，body {reason 2-100 字}；结果以通知投递给任课教师/管理员 */

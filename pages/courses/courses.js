@@ -10,49 +10,9 @@ const api = require('../../utils/api')
 const STATUS_TEXT = { creating: '创建中', certifying: '认证中', active: '进行中', archived: '已归档' }
 const STATUS_BADGE = { creating: 'badge-info', certifying: 'badge-warning', active: 'badge-success', archived: 'badge-neutral' }
 
-/**
- * 按开课时间推导学期标签（2026-11-24）。
- * @param {string} firstClassTime 后端 firstClassTime（yyyy-MM-dd HH:mm:ss），未排课为 null/undefined
- * @returns {string} 如「2025-2026学年第一学期」「2025-2026学年第二学期」，未排课返回空串
- */
-function termOf(firstClassTime) {
-  if (!firstClassTime) return ''
-  const t = firstClassTime.replace(' ', 'T')
-  const d = new Date(t)
-  if (isNaN(d.getTime())) return ''
-  const m = d.getMonth() + 1  // 1-12
-  const y = d.getFullYear()
-  if (m >= 8) return y + '-' + (y + 1) + '学年第一学期'          // 8-12月：新学年第一学期
-  if (m === 1) return (y - 1) + '-' + y + '学年第一学期'         // 1月：上一学年第一学期（次年段）
-  return (y - 1) + '-' + y + '学年第二学期'                      // 2-7月：上一学年第二学期
-}
-
-/**
- * 下拉学期选项（2026-11-24 产品确认）：从五个学年前到当前学期按时间正序排列，
- * 「全部」固定在最底部，其正上方即当前学期（从下往上：全部 → 当前 → 越来越旧）。
- * 当前学期按今天日期推导：8-12月=当学年第一学期；1月=上一学年第一学期；2-7月=上一学年第二学期。
- * @returns {string[]} 如 ['2021-2022学年第一学期', ..., '2026-2027学年第一学期', '全部']
- */
-const TERM_YEARS_BACK = 5
-function buildTermOptions(now) {
-  const d = now || new Date()
-  const m = d.getMonth() + 1
-  let curSy = m >= 8 ? d.getFullYear() : d.getFullYear() - 1   // 当前学年起始年
-  let curT = (m >= 8 || m === 1) ? 1 : 2                       // 当前学期号（1=第一学期）
-  const opts = []
-  // 先从当前学期递推回最旧学期（往前 TERM_YEARS_BACK 个学年，共 TERM_YEARS_BACK*2 个学期）
-  let sy = curSy, t = curT
-  for (let i = 0; i < TERM_YEARS_BACK * 2; i++) {
-    if (t === 1) { t = 2; sy -= 1 } else { t = 1 }             // 递推上一个学期
-  }
-  // 从最旧学期正序生成到当前学期
-  for (let i = 0; i <= TERM_YEARS_BACK * 2; i++) {
-    opts.push(sy + '-' + (sy + 1) + '学年第' + (t === 1 ? '一' : '二') + '学期')
-    if (t === 2) { t = 1; sy += 1 } else { t = 2 }             // 递推下一个学期
-  }
-  opts.push('全部')
-  return opts
-}
+// 学期口径已抽到 utils/term（2026-12-13 D20）：courses / analytics / ai 三页原先各复制一份，
+// 注释自认「改一处记得同步另一处」。规则与推导逻辑见 utils/term.js 文件头。
+const { termOf, buildTermOptions } = require('../../utils/term')
 
 // 课程进度已接入表 3-1 字段 progress（时间口径：首节课 0% → 末节课下课 100%，无排课为 0）
 //   章节数/作业数/实验数同为真实字段（chapterCount/homeworkCount/experimentCount，后端实时计数）

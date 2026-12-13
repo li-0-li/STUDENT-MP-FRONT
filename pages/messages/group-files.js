@@ -2,18 +2,9 @@
 // 数据：GET /api/v1/conversations/{id}/files（msg_type in image/file，不含已删/已撤回）
 // 展示：图片九宫格（点按全屏预览）+ 文件列表（点按下载预览）
 const api = require('../../utils/api')
-const FILE_BASE = require('../../utils/config').FILE_BASE_URL
-
-function absUrl(u) {
-  return u ? (String(u).indexOf('http') === 0 ? u : FILE_BASE + u) : ''
-}
-
-function fmtBytes(n) {
-  n = Number(n) || 0
-  if (n < 1024) return n + 'B'
-  if (n < 1024 * 1024) return (n / 1024).toFixed(1) + 'KB'
-  return (n / 1024 / 1024).toFixed(1) + 'MB'
-}
+// 2026-12-13 D19：absUrl / fmtBytes 改用 utils/format 共用实现（本页 0 字节仍显示 0B，故传 zeroAsText）
+const { absUrl, fmtBytes: fmtBytesBase } = require('../../utils/format')
+function fmtBytes(n) { return fmtBytesBase(n, { zeroAsText: true }) }
 
 // send_time（形如 2026-11-06T10:00:00）→ 2026-11-06
 function fmtDate(iso) {
@@ -50,7 +41,10 @@ Page({
         })
       })
       this.setData({ files })
-    } catch (e) { /* request 层已 toast */ }
+    } catch (e) {
+      // request 层已 toast（D18：留日志便于定位）
+      console.warn('[group-files] 请求失败:', e && e.message)
+    }
     this.setData({ loading: false })
   },
 

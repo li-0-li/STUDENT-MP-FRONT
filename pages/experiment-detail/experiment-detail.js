@@ -10,6 +10,35 @@ const api = require('../../utils/api')
 const auth = require('../../utils/auth')
 const { FILE_BASE_URL } = require('../../utils/config')
 const statusBadge = require('../../utils/statusBadge')
+const { toMs } = require('../../utils/date-format')   // 2026-12-13 D30：统一时间解析口径
+const fileNames = require('../../utils/file-names')    // 2026-12-13：附件真实文件名映射（修复显示 UUID）
+
+/**
+ * 附件展示名（2026-12-13）：优先对象自带 name → 本地 URL→真名 映射 → URL 末段兜底。
+ * 历史附件（data_files 只存 URL 且当时未上报原名）无法找回真名，只能落到末段。
+ */
+function nameOf(u) {
+  if (u && typeof u === 'object' && u.name) return u.name
+  const url = typeof u === 'string' ? u : ((u && (u.url || u.fileUrl)) || '')
+  if (!url) return '附件'
+  const remembered = fileNames.getName(url)
+  if (remembered) return remembered
+  return url.includes('/') ? url.substring(url.lastIndexOf('/') + 1) : url
+}
+
+/**
+ * 实验材料展示名（2026-12-13）：教师端上传时未把原名落库，对象名是 32 位 hex，
+ * 直接显示 UUID 对用户无意义 → 临时名统一显示为「实验材料 N.ext」。
+ */
+function materialLabel(name, index) {
+  const fallback = '实验材料 ' + (index + 1)
+  if (!name) return fallback
+  if (fileNames.isTempName(name)) {
+    const dot = String(name).lastIndexOf('.')
+    return dot > 0 ? fallback + String(name).substring(dot) : fallback
+  }
+  return name
+}
 
 /** 时间 → 「YYYY-MM-DD HH:mm」 */
 function fmtFull(iso) {
@@ -89,7 +118,7 @@ function mapDetail(t) {
   // 与作业同口径（2026-12-02 用户确认）：任务已归档 →「已结束」不可交（覆盖补交设置，退回态也不可重交）；
   // closed 未开补交 → 学生视角等效已结束；published/closed+allow_late 过截止未提交 → 提示可逾期补交
   const allowLate = t.allow_late === true || t.allow_late === 1
-  const dl = t.deadline ? new Date(String(t.deadline).replace(/-/g, '/').replace('T', ' ')).getTime() : null
+  const dl = t.deadline ? toMs(t.deadline) : null   // 2026-12-13 D30：统一时间解析口径
   const overdue = dl != null && !isNaN(dl) && dl < Date.now()
   if (t.status === 'archived' || (t.status === 'closed' && !allowLate)) {
     st = statusBadge.of('ended')
@@ -124,10 +153,22 @@ function mapDetail(t) {
   }))
   // 实验模板文件：report_template 中 type==='file' 的 section（走 /files/obj/ MinIO 代理下载）
   const templateFile = rawSections.find((s) => s && typeof s === 'object' && s.fileKey) || null
-  // 实验材料：数组（字符串或对象，发布时可为空）；对象元素教师端存 fileUrl/fileName（2026-12-03 兜底）
-  const materials = parseList(t.materials).map((m) =>
-    typeof m === 'string' ? m : ((m && (m.fileUrl || m.url || m.name || m.title || m.fileName)) || '')
-  ).filter(Boolean)
+  // 实验材料（2026-12-13）：后端已归一化为 {fileUrl,fileName,fileSize,objectKey}，同时兼容历史裸字符串；
+  // displayName 用于展示——教师端上传时没落库原名，库里的对象名是 UUID，直接显示没有意义
+  const materials = parseList(t.materials).map((m, idx) => {
+    if (typeof m === 'string') {
+      const n = nameOf(m)
+      return { fileUrl: m, fileName: n, displayName: materialLabel(n, idx) }
+    }
+    const url = (m && (m.fileUrl || m.url)) || ''
+    const fileName = (m && (m.fileName || m.name)) || nameOf(url)
+    return {
+      fileUrl: url,
+      fileName,
+      fileSize: m && m.fileSize,
+      displayName: materialLabel(fileName, idx)
+    }
+  }).filter((m) => m.fileUrl)
 
   return {
     taskId: t.task_id,
@@ -299,8 +340,8 @@ Page({
       // 附件（/files/ 开头的是真实上传文件，可点开预览；历史数据为纯文件名）
       const myDataFiles = parseList(d.data_files).map((f) => {
         const url = typeof f === 'string' ? f : (f && f.url) || ''
-        const name = url.includes('/') ? url.substring(url.lastIndexOf('/') + 1) : (url || '附件')
-        return { name, url: fileUrlOf(url) }
+        // 2026-12-13：不再直接截 URL 末段（那是对象名 UUID），改为 name → 本地映射 → 末段
+        return { name: nameOf(f), url: fileUrlOf(url) }
       })
       const annotations = parseList(d.annotations).map((a) =>
         typeof a === 'string' ? a : ((a && (a.comment || a.note || a.text)) || JSON.stringify(a))
@@ -319,15 +360,18 @@ Page({
     }).catch(() => {})
   },
 
-  /** 查看实验模板文件（教师端上传，落 MinIO；经 /files/obj/ 代理下载后 openDocument 预览） */
-  openTemplateFile() {
-    const f = this.data.lab && this.data.lab.templateFile
-    if (!f || !f.fileKey) return
-    const ext = (String(f.fileKey).split('?')[0].split('.').pop() || '').toLowerCase()
+  /**
+   * 预览存储文件（2026-12-13 抽出）：服务内路径拼 FILE_BASE_URL + 带登录态下载 → 用真实文件名打开。
+   * 实验材料与实验模板共用，避免两处各写一遍下载/兜底逻辑。
+   */
+  previewFile(fileUrl, fileName) {
+    const path = String(fileUrl || '')
+    if (!path) return
+    const ext = (path.split('?')[0].split('.').pop() || '').toLowerCase()
     wx.showLoading({ title: '加载中…', mask: true })
     wx.downloadFile({
-      // FILE_BASE_URL 不含 /api（config.js），代理路径需自带 /api/v1 前缀；代理需登录态
-      url: FILE_BASE_URL + '/api/v1/files/obj/' + f.fileKey,
+      // FILE_BASE_URL 不含 /api（config.js），服务内路径自带 /api/v1 前缀；代理需登录态
+      url: /^https?:\/\//.test(path) ? path : FILE_BASE_URL + path,
       header: { 'Authorization': 'Bearer ' + auth.getToken(), clientType: 'mp_student' },
       success: (res) => {
         wx.hideLoading()
@@ -335,8 +379,9 @@ Page({
           wx.showToast({ title: '下载失败（' + res.statusCode + '）', icon: 'none' })
           return
         }
-        wx.openDocument({
-          filePath: res.tempFilePath,
+        // openDocument 标题取自路径末段，直传临时路径会显示 UUID，这里传真实/展示名
+        fileNames.openDocument(res.tempFilePath, {
+          name: fileName || nameOf(path),
           fileType: ext,
           showMenu: true,
           fail: () => wx.showToast({ title: '该格式暂不支持在线预览', icon: 'none' })
@@ -347,6 +392,22 @@ Page({
         wx.showToast({ title: '下载失败，请检查网络', icon: 'none' })
       }
     })
+  },
+
+  /** 查看实验材料（教师端上传；后端已把裸对象名归一化为 fileUrl，可直接下载预览） */
+  openMaterial(e) {
+    const idx = Number(e.currentTarget.dataset.index)
+    const list = (this.data.lab && this.data.lab.materials) || []
+    const m = list[idx]
+    if (!m || !m.fileUrl) return
+    this.previewFile(m.fileUrl, m.fileName || m.displayName)
+  },
+
+  /** 查看实验模板文件（教师端上传，落 MinIO；经 /files/obj/ 代理下载后 openDocument 预览） */
+  openTemplateFile() {
+    const f = this.data.lab && this.data.lab.templateFile
+    if (!f || (!f.fileUrl && !f.fileKey)) return
+    this.previewFile(f.fileUrl || ('/api/v1/files/obj/' + f.fileKey), f.fileName || nameOf(f.fileKey))
   },
 
   /** 在线填写：textarea 输入 → 草稿 */
@@ -434,13 +495,10 @@ Page({
             if (!r.confirm) return
             wx.showLoading({ title: '上传中', mask: true })
             try {
-              const url = await this.uploadFile(f)
+              const up = await this.uploadFile(f)
               // 独立附件接口（2026-12-03 解耦）：仅追加 data_files，不触发提交、不清空表单草稿
-              const files = await api.experiment.addAttachment(this.taskId, url)
-              const myDataFiles = (files || []).map((u) => {
-                const name = typeof u === 'string' && u.includes('/') ? u.substring(u.lastIndexOf('/') + 1) : (u || '附件')
-                return { name, url: fileUrlOf(u) }
-              })
+              const files = await api.experiment.addAttachment(this.taskId, up.url)
+              const myDataFiles = (files || []).map((u) => ({ name: nameOf(u), url: fileUrlOf(u) }))
               this.setData({ 'lab.myDataFiles': myDataFiles })
               wx.hideLoading()
               wx.showToast({ title: '附件已上传', icon: 'none' })
@@ -460,10 +518,16 @@ Page({
 
   /** 上传附件 → 返回文件 URL。统一走 utils/request.js 的 upload（401 已统一拦截跳登录）。 */
   uploadFile(f) {
-    return api.courseDesign.upload(f.path).then((data) => {
-      if (data && data.url) return data.url
-      if (data && data.objectKey) return '/api/v1/files/obj/' + data.objectKey
-      throw new Error('上传失败')
+    // 2026-12-13：上报真实文件名（否则后端存的是微信临时名 = UUID 样式的 hex），
+    // 并记到本地映射，解决"重进页面后只剩 UUID"的问题。返回 { url, name }。
+    return api.courseDesign.upload(f.path, f.name).then((data) => {
+      let url = ''
+      if (data && data.url) url = data.url
+      else if (data && data.objectKey) url = '/api/v1/files/obj/' + data.objectKey
+      if (!url) throw new Error('上传失败')
+      const name = (data && data.fileName) || f.name || ''
+      fileNames.remember(url, name)
+      return { url: url, name: name }
     })
   },
 
@@ -472,7 +536,7 @@ Page({
   removeAttachment(e) {
     const url = e.currentTarget.dataset.url
     if (!url) return
-    const name = url.includes('/') ? url.substring(url.lastIndexOf('/') + 1) : url
+    const name = nameOf(url)   // 2026-12-13：确认弹窗也显示真实文件名
     wx.showModal({
       title: '删除附件',
       content: '确定删除附件「' + name + '」？',
@@ -482,10 +546,7 @@ Page({
         wx.showLoading({ title: '删除中', mask: true })
         try {
           const files = await api.experiment.delAttachment(this.taskId, url)
-          const myDataFiles = (files || []).map((u) => {
-            const n = typeof u === 'string' && u.includes('/') ? u.substring(u.lastIndexOf('/') + 1) : (u || '附件')
-            return { name: n, url: fileUrlOf(u) }
-          })
+          const myDataFiles = (files || []).map((u) => ({ name: nameOf(u), url: fileUrlOf(u) }))
           this.setData({ 'lab.myDataFiles': myDataFiles })
           wx.hideLoading()
           wx.showToast({ title: '附件已删除', icon: 'none' })
@@ -518,7 +579,11 @@ Page({
           wx.showToast({ title: '加载失败（' + res.statusCode + '）', icon: 'none' })
           return
         }
-        wx.openDocument({ filePath: res.tempFilePath, fileType: ext, fail: () => {} })
+        // 2026-12-13：先复制成真实文件名再打开——wx.openDocument 的标题取自路径最后一段，
+        // 直接用 tempFilePath 会显示 tmp_xxx.docx（用户感知为"文件名还是不对"）
+        fileNames.nicePath(res.tempFilePath, nameOf(url)).then((path) => {
+          wx.openDocument({ filePath: path, fileType: ext, fail: () => {} })
+        })
       },
       fail: () => {
         wx.hideLoading()

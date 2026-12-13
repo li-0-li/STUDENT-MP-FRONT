@@ -19,7 +19,11 @@ function calcStrength(v) {
 // 当前登录设备（后端暂无设备管理接口，不做演示数据）
 function currentDevice() {
   let model = '本机设备'
-  try { model = wx.getSystemInfoSync().model || model } catch (e) {}
+  try {
+    model = wx.getSystemInfoSync().model || model
+  } catch (e) {
+    console.warn('[change-pwd] 读取设备型号失败，使用默认文案:', e && e.message)
+  }
   return [{ icon: '📱', name: model, place: '本机', time: '当前', current: true }]
 }
 

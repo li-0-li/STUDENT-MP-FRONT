@@ -5,7 +5,10 @@
 //   / send（表 2-11 发送消息）/ markRead（表 2-17 通知已读）/ unreadCount（tabBar 角标）
 //   / create（新增一对一会话，右下角 +）/ remove（删除通知 / 会话，长按触发）
 const api = require('../../utils/api')
-const FILE_BASE = require('../../utils/config').FILE_BASE_URL
+// 2026-12-13 D19：absUrl / fmtBytes / avatarUrl 原为本文件私有实现，已抽取到 utils/format 与其它页共用
+const { absUrl, fmtBytes, avatarUrl } = require('../../utils/format')
+const { noticeGroupKey } = require('../../utils/notice')
+const fileNames = require('../../utils/file-names')   // 2026-12-13：附件真名映射 + nicePath（原为本页私有 ensureNicePath）
 const { formatMessageTime, formatBubbleTime, formatDayLabel, dayKey, nowHM } = require('../../utils/date-format')
 
 // 会话头像配色（按列表顺序循环）
@@ -23,19 +26,6 @@ function sexText(sex) {
 // （今天/昨天/未来显示时:分，超过一天隐藏），日期信息统一由 formatDayLabel/dayKey
 // 生成的日期分隔线呈现，界面简洁一致。
 
-// 文件相对路径 → 绝对 URL（file_url 形如 /files/xxx，需拼后端 host；http 开头的透传）
-function absUrl(u) {
-  return u ? (String(u).indexOf('http') === 0 ? u : FILE_BASE + u) : ''
-}
-
-// 文件大小展示（B/KB/MB）
-function fmtBytes(n) {
-  if (!n || n <= 0) return ''
-  if (n < 1024) return n + 'B'
-  if (n < 1024 * 1024) return (n / 1024).toFixed(1) + 'KB'
-  return (n / 1024 / 1024).toFixed(1) + 'MB'
-}
-
 // 期3修订：图库/拍摄没有原始文件名，构造 IMG_/VIDEO_ + 时间戳 + 保留扩展名
 function buildMediaName(msgType, filePath) {
   const ext = (String(filePath).match(/\.(\w+)$/) || [])[0] || (msgType === 'video' ? '.mp4' : '.jpg')
@@ -43,32 +33,10 @@ function buildMediaName(msgType, filePath) {
 }
 
 // 期3修订：wx.uploadFile 把 filePath 的 basename 当 multipart 文件名，而临时文件是随机串
-// （用户上传后文件名显示为乱码随机串的根因）——先复制到 USER_DATA_PATH/<展示名> 再上传
-function ensureNicePath(filePath, wantName) {
-  return new Promise(function (resolve) {
-    try {
-      const fs = wx.getFileSystemManager()
-      const safe = String(wantName).replace(/[\/\\:*?"<>|]/g, '_').slice(-80)
-      const dest = wx.env.USER_DATA_PATH + '/' + safe
-      fs.copyFile({
-        srcPath: filePath,
-        destPath: dest,
-        success() { resolve(dest) },
-        fail() { resolve(filePath) }
-      })
-    } catch (e) { resolve(filePath) }
-  })
-}
+// （用户上传后文件名显示为乱码随机串的根因）——先复制到 USER_DATA_PATH/<展示名> 再上传。
+// 2026-12-13：实现已抽到 utils/file-names.nicePath，与实验/作业附件打开文档共用。
 
 // 消息记录（表 2-12 兼容层 snake_case）→ 聊天气泡视图模型（期3：type/url/name/recalled）
-/** 头像 URL 归一（2026-11-12）：http 原样；/api·/files 开头拼 BASE；不可读形态返回空串回退首字 */
-function avatarUrl(u) {
-  if (!u) return ''
-  const t = String(u).trim()
-  if (/^https?:\/\//i.test(t)) return t
-  if (t.indexOf('/api/') === 0 || t.indexOf('/files/') === 0) return FILE_BASE + t
-  return ''
-}
 
 function mapMsg(m, myUserId) {
   return {
@@ -141,11 +109,6 @@ function mapConv(c, idx) {
   }
 }
 
-// 通知按课程分组：biz_type 为课程类（course/course_announce/announce）且带 biz_id → 课程组，其余归「系统」组
-const COURSE_BIZ = ['course', 'course_announce', 'announce']
-function noticeGroupKey(n) {
-  return (COURSE_BIZ.indexOf(n.biz_type) >= 0 && n.biz_id) ? Number(n.biz_id) : 0
-}
 
 Page({
   // 空操作：wxml 弹层卡片 catchtap 阻止冒泡到遮罩，避免点击卡片内容误关闭弹层
@@ -187,7 +150,24 @@ Page({
     try {
       const u = await api.user.me()
       this.myUserId = u && u.userId
-    } catch (e) { /* request 层已 toast */ }
+    } catch (e) {
+      // request 层已 toast（D18：留日志，便于区分「接口失败」与「无数据」）
+      console.warn('[messages] 本人信息加载失败，自己/对方气泡判别可能退化:', e && e.message)
+    }
+  },
+
+  // 课程列表（表 3-1）：教师映射与课程名映射原先各自调一次 listMine，
+  // 2026-12-13（报告 D27）合并为同一个 in-flight Promise，页面生命周期内只发一次
+  ensureCourseList() {
+    if (!this._courseListPromise) {
+      this._courseListPromise = api.course.listMine({ page: 1, pageSize: 100 })
+        .then(function (res) { return (res && res.list) || [] })
+        .catch((e) => {
+          console.warn('[messages] 课程列表加载失败，降级为空:', e && e.message)
+          return []
+        })
+    }
+    return this._courseListPromise
   },
 
   // 教师通讯录（teacherId → 姓名）：表 3-1 列表给姓名、表 3-2 详情给 ID。
@@ -195,8 +175,7 @@ Page({
   async ensureTeacherMap() {
     if (this.teacherMap) return this.teacherMap
     try {
-      const res = await api.course.listMine({ page: 1, pageSize: 100 })
-      const courses = (res && res.list) || []
+      const courses = await this.ensureCourseList()
       const details = await Promise.all(
         courses.map(function (c) { return api.course.detail(c.courseId).catch(function () { return null }) })
       )
@@ -208,6 +187,7 @@ Page({
       })
       this.teacherMap = map
     } catch (e) {
+      console.warn('[messages] 教师映射构建失败，降级为空:', e && e.message)
       this.teacherMap = {}
     }
     return this.teacherMap
@@ -227,11 +207,12 @@ Page({
   async ensureCourseMap() {
     if (this.courseMap) return this.courseMap
     try {
-      const res = await api.course.listMine({ page: 1, pageSize: 100 })
+      const list = await this.ensureCourseList()
       const map = {}
-      ;((res && res.list) || []).forEach(function (c) { map[c.courseId] = c.courseName || ('课程 ' + c.courseId) })
+      list.forEach(function (c) { map[c.courseId] = c.courseName || ('课程 ' + c.courseId) })
       this.courseMap = map
     } catch (e) {
+      console.warn('[messages] 课程名映射构建失败，降级为空:', e && e.message)
       this.courseMap = {}
     }
     return this.courseMap
@@ -323,12 +304,20 @@ Page({
     api.message.unreadCount().then((s) => {
       // 2026-11-16 修复：后端返回纯数字（Result<Long>），此前按 s.total 解析恒为 0，角标从不显示
       const n = typeof s === 'number' ? s : ((s && s.total) || 0)
+      // 2026-12-13 D34：改走 app.applyBadge 统一写入（与全局轮询共用 _badgeLast 去重，避免双写源互相覆盖）
+      const app = getApp()
+      if (app && typeof app.applyBadge === 'function') {
+        app.applyBadge(n)
+        return
+      }
       if (n > 0) {
         wx.setTabBarBadge({ index: 2, text: n > 99 ? '99+' : String(n), fail: function () {} })
       } else {
         wx.removeTabBarBadge({ index: 2, fail: function () {} })
       }
-    }).catch(function () {})
+    }).catch((e) => {
+      console.warn('[messages] 未读数刷新失败:', e && e.message)
+    })
   },
 
   // 切换 通知 / 会话 tab
@@ -355,7 +344,9 @@ Page({
     api.user.me().then(function (me) {
       that0.myAvatar = avatarUrl(me.avatar)
       that0.myName = me.nickName || me.name || ''
-    }).catch(function () {})
+    }).catch(function (e) {
+      console.warn('[messages] 我的资料加载失败，发送气泡将不显示头像:', e && e.message)
+    })
     // 聊天为全屏浮层：打开时隐藏 tabBar（本页是 tabBar 页），关闭时恢复
     wx.hideTabBar({ animation: false, fail: function () {} })
     // 打开会话即视为已读：条目清零 + 顶部「会话」pill 红点同步扣减（tabbar 由 app.js 轮询自动跟平）
@@ -365,7 +356,16 @@ Page({
       chatUnread: Math.max(0, this.data.chatUnread - prev)
     })
     // 标记会话已读（服务端清零未读数 + 记录已读位点）
-    api.message.read(id).catch(function () {})
+    // 2026-12-13 D28：乐观清零失败要回滚，否则本地列表已读而服务端仍未读，两边长期不一致
+    const thatRead = this
+    api.message.read(id).catch(function (e) {
+      console.warn('[messages] 标记已读失败，回滚本地未读:', e && e.message)
+      if (!prev) return
+      thatRead.setData({
+        ['chats[' + idx + '].unread']: prev,
+        chatUnread: thatRead.data.chatUnread + prev
+      })
+    })
     // 期3 状态复位：无更多历史标记清零（搜索已改为独立页面 chat-records）
     this.noMoreHistory = false
     try {
@@ -379,6 +379,7 @@ Page({
       this.startPolling(id)
     } catch (e) {
       // request 层已 toast，浮层保留（可重进会话重试）
+      console.warn('[messages] 会话消息加载失败:', e && e.message)
     }
   },
 
@@ -414,7 +415,7 @@ Page({
       // 私聊成员仅两人：排除自己即对方；兜底取第一条
       const m = list.find(function (x) { return x.userId !== that.myUserId }) || list[0]
       if (m) that.applySenderProfile(m)
-    }).catch(function () {})
+    }).catch(function (e) { console.warn('[messages] 附带请求失败（不影响主流程）:', e && e.message) })
   },
 
   // 聊天浮层标题点击：群聊/课程群 → 群成员页；私聊/未知类型不响应
@@ -517,8 +518,9 @@ Page({
       const niceName = nameOverride || buildMediaName(msgType, filePath)
       // wx.uploadFile 用 basename 当 multipart 文件名，临时文件是随机串：
       // 先复制到用户目录的展示名路径，服务端才能存到真实文件名
-      const upPath = await ensureNicePath(filePath, niceName)
-      const up = await api.message.uploadFile(upPath)
+      const upPath = await fileNames.nicePath(filePath, niceName)
+      // 2026-12-13：同时上报 originalName，双保险（复制失败时服务端仍能拿到真名）
+      const up = await api.message.uploadFile(upPath, niceName)
       // 2026-11-12 契约切 MinIO：上传响应带 objectKey 时组装稳定代理 URL 落库
       //（预签名 URL 仅 7 天有效，落库一周后全部失效）
       const stableUrl = up && up.objectKey ? '/api/v1/files/obj/' + up.objectKey : (up && up.url)
@@ -564,7 +566,10 @@ Page({
     try {
       await api.message.recall(m.id)
       this.setData({ ['chat.msgs[' + idx + '].recalled']: true })
-    } catch (e) { /* request 层已 toast */ }
+    } catch (e) {
+      // request 层已 toast（D18：留日志便于排查撤回失败原因）
+      console.warn('[messages] 撤回消息失败:', e && e.message)
+    }
   },
 
   // 期4：举报他人消息（理由弹窗，2-100 字）→ 通知投递给任课教师/平台管理员
@@ -604,7 +609,7 @@ Page({
           : { msgType: m.type, fileUrl: m.url, fileName: m.name, fileSize: 0 }
         api.message.send(target.id, payload)
           .then(function () { wx.showToast({ title: '已转发给「' + target.name + '」', icon: 'none' }) })
-          .catch(function () {})
+          .catch(function (e) { console.warn('[messages] 附带请求失败（不影响主流程）:', e && e.message) })
       }
     })
   },
@@ -635,7 +640,10 @@ Page({
           that.setData({ chatScrollInto: anchor })
         })
       }
-    } catch (e) { /* request 层已 toast */ }
+    } catch (e) {
+      // request 层已 toast（D18：留日志便于定位）
+      console.warn('[messages] 请求失败:', e && e.message)
+    }
     this.loadingHistory = false
   },
 
@@ -671,7 +679,7 @@ Page({
     api.message.members(this.data.chat.id).then(function (res) {
       const m = ((res && res.list) || []).find(function (x) { return x.userId === id })
       if (m) that.applySenderProfile(m)
-    }).catch(function () {})
+    }).catch(function (e) { console.warn('[messages] 附带请求失败（不影响主流程）:', e && e.message) })
   },
 
   // 资料卡数据填充（2026-12-08 抽出）：气泡头像 / 顶部姓名两条入口共用同一份字段与样式。
@@ -705,7 +713,10 @@ Page({
       const conv = await api.message.create({ convType: 'direct', targetUserId: sp.userId })
       this.hideSenderProfile()
       this.openChatById(conv && conv.conversationId, sp.name)
-    } catch (e) { /* request 层已 toast */ }
+    } catch (e) {
+      // request 层已 toast（D18：留日志便于排查）
+      console.warn('[messages] 创建一对一会话失败:', e && e.message)
+    }
   },
 
   // 视频内联播放器加载失败（2026-11-16）：URL 坏/文件缺失时给明确提示
@@ -847,8 +858,11 @@ Page({
       })
     } catch (e) {
       // request 层已 toast
+    } finally {
+      // 2026-12-13 D29：原释放语句在 try 之后，teachers 为空的 return 会跳过它，
+      // 导致 picking 永久为 true、此后「联系教师」全被挡死。改用 finally 保证任何路径都释放。
+      this.picking = false
     }
-    this.picking = false
   },
 
   // 调新增会话接口（后端幂等：已有一对一会话则复用）→ 刷新列表并进入聊天。
@@ -977,7 +991,7 @@ Page({
     // 仅用户接近底部时自动滚，避免打断上拉看历史（用锚点存在性近似判断）
     if (!this.data.chatNewTip) this.scrollBottom()
     // 新消息到达后清零角标（与 app.js 轮询的全局未读数保持一致）
-    api.message.read(cid).catch(function () {})
+    api.message.read(cid).catch(function (e) { console.warn('[messages] 附带请求失败（不影响主流程）:', e && e.message) })
   },
 
   /** 降级后的「新消息」点击：重拉最新一页并恢复轮询 */
@@ -989,7 +1003,7 @@ Page({
       this.setData({ 'chat.msgs': refreshDayLabels((list || []).map((m) => mapMsg(m, that.myUserId))), chatNewTip: false })
       this.scrollBottom()
       this.startPolling(cid)
-    }).catch(function () {})
+    }).catch(function (e) { console.warn('[messages] 附带请求失败（不影响主流程）:', e && e.message) })
   },
 
   // 聊天浮层滚到底部（scroll-into-view 锚点，等消息渲染完成后再定位）

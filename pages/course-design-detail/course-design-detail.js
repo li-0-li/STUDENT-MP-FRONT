@@ -3,6 +3,7 @@
 // 交付物/评分细则/模板/分组方式）。学生提交：status=submitted，教师人工评分，不进 AI 批改链路。
 const api = require('../../utils/api')
 const { FILE_BASE_URL } = require('../../utils/config')
+const fileNames = require('../../utils/file-names')   // 2026-12-13：附件真名（上传上报 + 打开文档显示）
 
 const MAX_FILES = 10
 const MAX_FILE_BYTES = 50 * 1024 * 1024
@@ -66,7 +67,11 @@ Page({
       const design = await api.courseDesign.detail(this.designId)
       if (!design) throw new Error('课程设计不存在')
       const sub = await api.courseDesign.mySubmission(this.designId).catch(function () { return null })
-      const answers = (sub && sub.answers) || []
+      // 2026-12-13 D22：为每条作答补稳定 wx:key（后端 answers 无统一主键，
+      // 原 wx:key 用 name 在「同名附件 / 无 name」时重复，节点复用会串内容）
+      const answers = ((sub && sub.answers) || []).map(function (a, i) {
+        return Object.assign({}, a, { _k: 'a' + i })
+      })
       this.setData({
         design: design,
         submission: sub,
@@ -118,7 +123,8 @@ Page({
         const f = files[i]
         wx.showLoading({ title: '上传 ' + (i + 1) + '/' + files.length, mask: true })
         try {
-          const data = await api.courseDesign.upload(f.path)
+          // 2026-12-13：上报真实文件名（后端据此写 resource_file.file_name，下载/教师端显示真名）
+          const data = await api.courseDesign.upload(f.path, f.name)
           const objectKey = data && (data.objectKey || data.object_key)
           if (!objectKey) throw new Error('上传返回缺少 objectKey')
           // 2026-12-13：成功的立即回填，中途失败不再丢弃已上传文件（报告 D32）
@@ -153,7 +159,8 @@ Page({
   openFile(e) {
     const key = e.currentTarget.dataset.key
     if (!key) return
-    const ext = String(e.currentTarget.dataset.name || key).split('.').pop().toLowerCase()
+    const wantName = e.currentTarget.dataset.name || key
+    const ext = String(wantName).split('.').pop().toLowerCase()
     wx.showLoading({ title: '打开中', mask: true })
     wx.downloadFile({
       url: FILE_BASE_URL + '/api/v1/files/obj/' + key,
@@ -167,7 +174,10 @@ Page({
           wx.showToast({ title: '暂不支持预览该格式', icon: 'none' })
           return
         }
-        wx.openDocument({ filePath: res.tempFilePath, fileType: ext, fail: function () {} })
+        // 2026-12-13：复制成真实文件名再打开（openDocument 标题取自路径末段，否则显示 tmp_xxx）
+        fileNames.nicePath(res.tempFilePath, wantName).then(function (path) {
+          wx.openDocument({ filePath: path, fileType: ext, fail: function () {} })
+        })
       },
       fail: function () {
         wx.hideLoading()

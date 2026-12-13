@@ -60,7 +60,7 @@
         <view class="small muted" style="margin-bottom:8rpx;">本周共用（未绑定课次）</view>
         <view wx:for="{{weekCommon}}" wx:key="id" wx:for-item="it" class="cd-item"
               bindtap="openItem" data-kind="{{it.kind}}" data-id="{{it.id}}"
-              data-url="{{it.url}}" data-type="{{it.fileType}}">
+              data-url="{{it.url}}" data-type="{{it.fileType}}" data-name="{{it.name}}">
           <text class="cd-item-ico">{{it.icon}}</text>
           <text class="cd-item-name">{{it.name}}</text>
           <view class="badge {{it.badge}}">{{it.statusText}}</view>
@@ -80,7 +80,7 @@
         <view wx:if="{{l.items.length}}" class="cd-lesson-body">
           <view wx:for="{{l.items}}" wx:key="id" wx:for-item="it" class="cd-item"
                 bindtap="openItem" data-kind="{{it.kind}}" data-id="{{it.id}}"
-                data-url="{{it.url}}" data-type="{{it.fileType}}">
+                data-url="{{it.url}}" data-type="{{it.fileType}}" data-name="{{it.name}}">
             <text class="cd-item-ico">{{it.icon}}</text>
             <text class="cd-item-name">{{it.name}}</text>
             <text class="cd-item-meta">{{it.meta}}</text>
@@ -98,7 +98,7 @@
       <view class="small muted" style="margin-bottom:8rpx;">课程资源（未绑定课次）</view>
       <view wx:for="{{weekUnassigned}}" wx:key="id" wx:for-item="it" class="cd-item"
             bindtap="openItem" data-kind="{{it.kind}}" data-id="{{it.id}}"
-            data-url="{{it.url}}" data-type="{{it.fileType}}">
+            data-url="{{it.url}}" data-type="{{it.fileType}}" data-name="{{it.name}}">
         <text class="cd-item-ico">{{it.icon}}</text>
         <text class="cd-item-name">{{it.name}}</text>
         <text class="cd-item-meta">{{it.meta}}</text>

@@ -2,13 +2,9 @@
 // 口径：头像可改（POST /users/me/avatar）；2026-11-26 手机号可改（PUT /users/me/profile，
 //   后端已有唯一性校验）；姓名/性别/学校/学院/专业/班级/学号由管理端维护，只读展示。
 const api = require('../../utils/api')
-const { FILE_BASE_URL } = require('../../utils/config')
-
-/** 头像地址：相对路径拼静态根 */
-function avatarUrl(u) {
-  if (!u) return ''
-  return /^https?:\/\//i.test(u) ? u : FILE_BASE_URL + u
-}
+// 2026-12-13 D19：头像规则改用 utils/format（relativeAny：任意相对路径都拼静态根）
+const { avatarUrl: avatarUrlBase } = require('../../utils/format')
+function avatarUrl(u) { return avatarUrlBase(u, { relativeAny: true }) }
 
 /** sys_user.sex：0 男 / 1 女 / 2 未知 */
 function sexText(sex) {

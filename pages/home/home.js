@@ -17,6 +17,9 @@ const TAB_PAGES = [
   '/pages/profile/profile'
 ]
 
+// 2026-12-13（报告 D23）：课堂入口提前开放时长提为具名常量（原为散在表达式里的 20 * 60000）
+const PRE_OPEN_AHEAD_MS = 20 * 60000
+
 // 本地日期 YYYY-MM-DD（与后端 classTime 的日期前缀比对）
 function todayStr() {
   const d = new Date()
@@ -25,18 +28,13 @@ function todayStr() {
 }
 
 // 时间字符串 → Date（后端两种格式：'YYYY-MM-DD HH:mm:ss' 或 'YYYY-MM-DDTHH:mm:ss'）；空/非法返回 null
-function parseTime(s) {
-  if (!s) return null
-  const d = new Date(String(s).replace(/-/g, '/').replace('T', ' '))
-  return isNaN(d.getTime()) ? null : d
-}
+// 2026-12-13 D30：改用 utils/date-format 的统一实现，避免各页各写一种 replace 口径
+const { parseTime } = require('../../utils/date-format')
 
 Page({
   data: {
     name: '',
     greeting: '你好',
-    // 继续学习（暂无「最近学习资源」接口，无数据时整块隐藏）
-    continueLearn: null,
     // 我的任务卡（2026-11-24 收敛回原型方案：只收待处理——未提交/草稿/已退回；逾期可补交也收）
     todoTasks: [],
     // 为你推荐（aiApi.recommend 第一条）
@@ -94,7 +92,7 @@ Page({
         // 入口提前 20 分钟开放（2026-11-18）：课前 20 分钟 ~ 下课时间内显示「进入课堂」按钮；
         // 已取消的课不显示入口（后端 by-schedule 同口径拒绝）
         const preOpen = !!(st && it.status !== 'canceled'
-          && (st.getTime() - 20 * 60000) <= now.getTime() && (!et || now.getTime() < et.getTime()))
+          && (st.getTime() - PRE_OPEN_AHEAD_MS) <= now.getTime() && (!et || now.getTime() < et.getTime()))
         return {
           id: 'sch-' + it.scheduleId,
           // 独立课堂入口（2026-11-18）：保留排课 id，进入课堂按钮按课定向解析各自的课堂会话
@@ -140,6 +138,9 @@ Page({
   // ③ 我的任务卡：只收「待处理」条目（未提交/草稿/已退回，含逾期可补交），
   //    已提交/批改中/申诉中/已完成不占首页，去作业页查看——原型方案（2026-11-24 收敛）。
   async loadTasks() {
+    // 2026-12-13（报告 D26）：并发代次守卫——onShow 刷新与 onLoad 首次加载可能并行，
+    // 先返回的旧结果不得覆盖后发起的新结果
+    const seq = (this._taskSeq = (this._taskSeq || 0) + 1)
     const now = new Date()
     const items = []
     // 2026-12-02 修复：此前只看「已过截止」就显示「可逾期补交」，作业本身 allowLate=false 时
@@ -181,6 +182,7 @@ Page({
       })
     } catch (e) {
       // request 层已 toast，实验部分照常
+      console.warn('[home] 作业待办加载失败:', e && e.message)
     }
     try {
       const exps = await api.experiment.list()
@@ -215,6 +217,7 @@ Page({
       })
     } catch (e) {
       // request 层已 toast，作业部分照常
+      console.warn('[home] 实验待办加载失败:', e && e.message)
     }
     // 2026-12-08 课程设计（大作业）：与作业同口径，只收未提交/已退回的待办项。
     // 课程设计复用 assignment/submission 表但走教师人工评分，入口跳独立详情页。
@@ -244,6 +247,7 @@ Page({
       })
     } catch (e) {
       // request 层已 toast，不影响其它任务
+      console.warn('[home] 课程设计待办加载失败:', e && e.message)
     }
 
     // 排序（2026-11-24 单一待办口径）：已过截止（可补交）在上、截止越早越上
@@ -254,13 +258,18 @@ Page({
       const bv = typeof b._dl === 'number' && !isNaN(b._dl) ? b._dl : 0
       return av - bv
     })
+    // 2026-12-13 D26：已有更新一轮请求发出时，本次结果作废
+    if (seq !== this._taskSeq) return
     this.setData({ todoTasks: items })
   },
 
   // 为你推荐（表 3-19）：取候选课程第一条的薄弱点推荐第一条
   async loadRecommend(candidateIds) {
+    // 2026-12-13 D26：与 loadTasks 同款代次守卫，防止旧推荐覆盖新推荐
+    const seq = (this._recSeq = (this._recSeq || 0) + 1)
     try {
       const rec = await api.ai.recommend(candidateIds[0])
+      if (seq !== this._recSeq) return
       const list = (rec && rec.list) || []
       const hit = list.filter((i) => i.type === 'basic')[0] || list[0]
       if (hit) {

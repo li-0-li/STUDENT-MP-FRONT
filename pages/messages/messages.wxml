@@ -79,7 +79,7 @@
     <scroll-view class="chat-body" scroll-y scroll-into-view="{{chatScrollInto}}"
       bindscrolltoupper="loadHistory" scroll-upper-threshold="30">
       <view class="chat-bub-sys" wx:if="{{chat.msgs.length === 0}}">会话已建立，发送第一条消息吧</view>
-      <block wx:for="{{chat.msgs}}" wx:key="index">
+      <block wx:for="{{chat.msgs}}" wx:key="id">
         <!-- 日期分隔线（2026-12-11）：跨自然日的第一条消息显示「今天/昨天/MM-DD/YYYY-MM-DD」；
              作为消息行的兄弟节点独占整行，避免受 .chat-msg 的 flex/max-width 约束 -->
         <view wx:if="{{item.dayLabel}}" class="chat-day-divider">{{item.dayLabel}}</view>

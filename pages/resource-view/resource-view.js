@@ -6,6 +6,7 @@
 //   quiz→题库内容由 M-C 模块提供，此处仅列表登记。
 const api = require('../../utils/api')
 const { FILE_BASE_URL } = require('../../utils/config')
+const fileNames = require('../../utils/file-names')   // 2026-12-13：下载落盘时用真实文件名（原落盘名取自 URL=UUID）
 
 const TYPE_META = {
   doc: { icon: '📄', label: '文档' },
@@ -98,10 +99,13 @@ Page({
 
   /** 表 3-4：按周拉资源并映射展示字段 */
   async loadResources() {
+    // 2026-12-13（报告 D26）：快速切换周次时丢弃过期响应，避免旧周资源覆盖新周
+    const seq = (this._resSeq = (this._resSeq || 0) + 1)
     try {
       const params = { page: 1, pageSize: 100 }
       if (this.data.currentWeek) params.weekNum = this.data.currentWeek
       const data = await api.course.listResources(this.courseId, params)
+      if (seq !== this._resSeq) return
       const list = ((data && data.list) || []).map(it => {
         const ft = String(it.fileType || 'doc').toLowerCase()
         const meta = TYPE_META[ft] || TYPE_META.doc
@@ -125,6 +129,8 @@ Page({
       })
       this.setData({ resources: list, current: list[0] || null })
     } catch (e) {
+      console.warn('[resource-view] 资源列表加载失败:', e && e.message)
+      if (seq !== this._resSeq) return
       this.setData({ resources: [], current: null })
     }
   },
@@ -266,19 +272,30 @@ Page({
           wx.showToast({ title: '下载失败（' + res.statusCode + '）', icon: 'none' })
           return
         }
-        wx.saveFile({
-          tempFilePath: res.tempFilePath,
-          success: (save) => {
+        // 2026-12-13：先把临时文件复制成「真实文件名」再落盘——wx.saveFile 的落盘名由微信按
+        // 下载地址生成（库里对象名是 UUID），转发/打开文档时显示的就是那串 UUID。
+        fileNames.nicePath(res.tempFilePath, r.fileName || ('资源' + (this.extOf(r) ? '.' + this.extOf(r) : '')))
+          .then((nicePath) => {
+            if (nicePath === res.tempFilePath) {
+              // 复制失败（空间不足等）→ 退回原 wx.saveFile 逻辑，保证仍能保存
+              wx.saveFile({
+                tempFilePath: res.tempFilePath,
+                success: (save) => {
+                  wx.hideLoading()
+                  this.markSaved(r.resourceId, save.savedFilePath)
+                  wx.showToast({ title: '已下载到本地', icon: 'success' })
+                },
+                fail: () => {
+                  wx.hideLoading()
+                  wx.showToast({ title: '保存失败（本地空间不足？）', icon: 'none' })
+                }
+              })
+              return
+            }
             wx.hideLoading()
-            this.markSaved(r.resourceId, save.savedFilePath)
+            this.markSaved(r.resourceId, nicePath)
             wx.showToast({ title: '已下载到本地', icon: 'success' })
-          },
-          fail: () => {
-            wx.hideLoading()
-            // 本地空间不足等场景：退化为仅预览
-            wx.showToast({ title: '保存失败（本地空间不足？）', icon: 'none' })
-          }
-        })
+          })
       },
       fail: () => {
         wx.hideLoading()
@@ -306,10 +323,11 @@ Page({
   /** openDocument 打开文档（fileType 取 fileUrl 扩展名） */
   openDocument(filePath) {
     const r = this.data.current
-    const ext = this.extOf(r)
-    wx.openDocument({
-      filePath,
-      fileType: ext,
+    if (!r) return
+    // 2026-12-13：用真实文件名打开（否则文档标题显示库里对象名 UUID）
+    fileNames.openDocument(filePath, {
+      name: r.fileName,
+      fileType: this.extOf(r),
       showMenu: true,
       fail: () => wx.showToast({ title: '打开失败，可尝试重新下载', icon: 'none' })
     })

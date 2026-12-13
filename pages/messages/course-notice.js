@@ -2,28 +2,12 @@
 // 展示该课程（或「系统通知」组）下的全部公告；分组判定与 messages 页 noticeGroupKey 完全一致。
 // 接入：messageApi.notifications（表 2-13）/ markRead（表 2-17）/ remove（长按删除，软删仅本人）
 const api = require('../../utils/api')
+const { safeDecode } = require('../../utils/url')
 
-// pad / 时间格式化：与 messages 页同口径（今天 HH:mm，昨天 MM-DD…）
-function pad(n) { return ('0' + n).slice(-2) }
-function fmtListTime(iso) {
-  if (!iso) return ''
-  const d = new Date(String(iso).replace('T', ' ').replace(/-/g, '/'))
-  const now = new Date()
-  const sameDate = (a, b) => a.getFullYear() === b.getFullYear() && a.getMonth() === b.getMonth() && a.getDate() === b.getDate()
-  const yesterday = new Date(now.getFullYear(), now.getMonth(), now.getDate() - 1)
-  if (sameDate(d, now)) return pad(d.getHours()) + ':' + pad(d.getMinutes())
-  if (sameDate(d, yesterday)) return '昨天'
-  if (d.getFullYear() === now.getFullYear()) return pad(d.getMonth() + 1) + '-' + pad(d.getDate())
-  return d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate())
-}
-
-// ★ 与 messages 页 noticeGroupKey 同一套分组判定：
-//   biz_type 为课程类（course/course_announce/announce）且带 biz_id → 课程组（key=biz_id），
-//   其余归「系统」组（key=0）。两处必须保持一致，改一处记得同步另一处。
-const COURSE_BIZ = ['course', 'course_announce', 'announce']
-function noticeGroupKey(n) {
-  return (COURSE_BIZ.indexOf(n.biz_type) >= 0 && n.biz_id) ? Number(n.biz_id) : 0
-}
+// 2026-12-13 D19/D20：列表时间与通知分组不再本页私有实现，统一走 utils 口径
+//   （原 pad + fmtListTime 是 messages 页的逐字副本，noticeGroupKey 亦同）
+const { formatMessageTime } = require('../../utils/date-format')
+const { noticeGroupKey } = require('../../utils/notice')
 
 Page({
   data: {
@@ -33,7 +17,7 @@ Page({
 
   onLoad(options) {
     this.groupId = Number(options.groupId || 0)
-    const title = decodeURIComponent(options.title || '通告')
+    const title = safeDecode(options.title) || '通告'
     wx.setNavigationBarTitle({ title: title + ' · 通告', fail: function () {} })
   },
 
@@ -52,7 +36,7 @@ Page({
             id: n.notice_id,
             title: n.title || '通知',
             text: n.content || '',
-            time: fmtListTime(n.create_time),
+            time: formatMessageTime(n.create_time),
             unread: !n.is_read,
             // 群聊邀请（2026-11-24）：biz_type=group_invite，biz_id=inviteId，
             // 点击弹出「同意 / 拒绝」处理（其余通知维持详情弹窗）
@@ -63,6 +47,7 @@ Page({
       this.setData({ items })
     } catch (e) {
       // request 层已 toast
+      console.warn('[course-notice] 通告加载失败:', e && e.message)
     }
     this.setData({ loading: false })
   },
@@ -74,8 +59,13 @@ Page({
     const n = this.data.items[idx]
     if (!n) return
     if (n.unread) {
+      // 2026-12-13 D28：乐观置已读，接口失败回滚红点，避免本地已读而服务端未读
+      const that = this
       this.setData({ ['items[' + idx + '].unread']: false })
-      api.message.markRead({ noticeIds: [n.id] }).catch(function () {})
+      api.message.markRead({ noticeIds: [n.id] }).catch(function (e) {
+        console.warn('[course-notice] 标记已读失败，回滚红点:', e && e.message)
+        that.setData({ ['items[' + idx + '].unread']: true })
+      })
     }
     if (n.bizType === 'group_invite' && n.bizId) {
       this.handleInvite(n)
@@ -112,11 +102,11 @@ Page({
                 }
               })
             }, 800)
-          }).catch(function () {})
+          }).catch(function (e) { console.warn('[course-notice] 群邀请操作失败:', e && e.message) })
         } else if (res.cancel) {
           api.message.inviteDecline(n.bizId).then(function () {
             wx.showToast({ title: '已拒绝邀请', icon: 'none' })
-          }).catch(function () {})
+          }).catch(function (e) { console.warn('[course-notice] 群邀请操作失败:', e && e.message) })
         }
       }
     })
