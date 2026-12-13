@@ -204,7 +204,8 @@ Page({
           title: it.title,
           courseName: it.course_name || '',
           publish: parseTime(it.published_at),
-          // 排序辅助：截止时间戳、是否已过截止
+          // 排序辅助：截止时间戳、是否已过截止（2026-12-13 补 _dl，与作业/课程设计同口径，修复排序 NaN）
+          _dl: dl.getTime(),
           _overdue: dl < now,
           deadline: '截止 ' + String(it.deadline || '').replace('T', ' ').slice(0, 16) + overText(dl, it.allow_late === true || it.allow_late === 1),
           status,
@@ -248,7 +249,10 @@ Page({
     // 排序（2026-11-24 单一待办口径）：已过截止（可补交）在上、截止越早越上
     items.sort((a, b) => {
       if (a._overdue !== b._overdue) return a._overdue ? -1 : 1
-      return a._dl - b._dl
+      // 2026-12-13：对缺失/非法 _dl 兜底为 0，避免 NaN 导致排序不稳定
+      const av = typeof a._dl === 'number' && !isNaN(a._dl) ? a._dl : 0
+      const bv = typeof b._dl === 'number' && !isNaN(b._dl) ? b._dl : 0
+      return av - bv
     })
     this.setData({ todoTasks: items })
   },

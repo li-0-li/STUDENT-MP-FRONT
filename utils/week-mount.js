@@ -165,6 +165,8 @@ function buildWeekBlocks(wl, hwRes, expRes, rsRes) {
     weeks: blocks,
     termText: termText,
     currentWeek: wl ? (wl.currentWeek || null) : null,
+    // 2026-12-13：未绑定课次且未绑定周次的挂载项（原只在"未归周"块里，课程详情只渲染当前周故不可见）
+    unassigned: orphan.items,
     totalLessons: blocks.reduce(function (n, w) { return n + w.lessons.length }, 0)
   }
 }

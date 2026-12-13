@@ -92,6 +92,18 @@
     <view wx:else class="small muted mt8" style="padding:8rpx 0;">
       {{weekCount ? '本周暂无课次安排' : '教师暂未安排上课时间'}}
     </view>
+
+    <!-- 未绑定课次且未绑定周次的资源（2026-12-13 方案A）：独立于当前周展示，不挂任何课次 -->
+    <view wx:if="{{weekUnassigned.length}}" class="cd-week-common">
+      <view class="small muted" style="margin-bottom:8rpx;">课程资源（未绑定课次）</view>
+      <view wx:for="{{weekUnassigned}}" wx:key="id" wx:for-item="it" class="cd-item"
+            bindtap="openItem" data-kind="{{it.kind}}" data-id="{{it.id}}"
+            data-url="{{it.url}}" data-type="{{it.fileType}}">
+        <text class="cd-item-ico">{{it.icon}}</text>
+        <text class="cd-item-name">{{it.name}}</text>
+        <text class="cd-item-meta">{{it.meta}}</text>
+      </view>
+    </view>
   </view>
 
   <!-- 退出课程按钮 -->

@@ -195,20 +195,17 @@ Page({
   loadText(r) {
     if (this.data.textResourceId === r.resourceId) return
     wx.showLoading({ title: '加载中…', mask: true })
-    wx.request({
-      url: FILE_BASE_URL + r.fileUrl,
-      success: (res) => {
-        wx.hideLoading()
-        if (res.statusCode !== 200 || typeof res.data !== 'string') {
-          wx.showToast({ title: '文本加载失败（' + res.statusCode + '）', icon: 'none' })
-          return
-        }
-        this.setData({ textResourceId: r.resourceId, textContent: res.data || '（空文件）' })
-      },
-      fail: () => {
-        wx.hideLoading()
-        wx.showToast({ title: '文本加载失败，请检查网络', icon: 'none' })
+    // 2026-12-13 D08：裸 wx.request 改走统一 request（rawUrl），401/错误口径与全局一致
+    api.resource.raw(FILE_BASE_URL + r.fileUrl).then((text) => {
+      wx.hideLoading()
+      if (typeof text !== 'string') {
+        wx.showToast({ title: '文本加载失败', icon: 'none' })
+        return
       }
+      this.setData({ textResourceId: r.resourceId, textContent: text || '（空文件）' })
+    }).catch(() => {
+      wx.hideLoading()
+      wx.showToast({ title: '文本加载失败，请检查网络', icon: 'none' })
     })
   },
 
@@ -231,29 +228,25 @@ Page({
     }
     if (this.data.quizResourceId === r.resourceId && this.data.quizQuestions.length) return
     wx.showLoading({ title: '加载题库…', mask: true })
-    wx.request({
-      url: FILE_BASE_URL + r.fileUrl.replace(/\.pdf(\?.*)?$/i, '.json'),
-      success: (res) => {
-        wx.hideLoading()
-        const body = res.data
-        const questions = (body && Array.isArray(body.questions) ? body.questions : Array.isArray(body) ? body : [])
-        if (!questions.length) {
-          wx.showToast({ title: '题库内容为空或格式不支持', icon: 'none' })
-          return
-        }
-        this.setData({
-          quizResourceId: r.resourceId,
-          quizQuestions: questions.map((q, i) => ({
-            idx: i + 1,
-            stem: q.stem || q.title || q.question || '',
-            options: (q.options || []).map((o, j) => ({ key: j, text: o }))
-          }))
-        })
-      },
-      fail: () => {
-        wx.hideLoading()
-        wx.showToast({ title: '题库加载失败，请检查网络', icon: 'none' })
+    // 2026-12-13 D08：裸 wx.request 改走统一 request（rawUrl + silent，提示由本页给出）
+    api.resource.raw(FILE_BASE_URL + r.fileUrl.replace(/\.pdf(\?.*)?$/i, '.json')).then((body) => {
+      wx.hideLoading()
+      const questions = (body && Array.isArray(body.questions) ? body.questions : Array.isArray(body) ? body : [])
+      if (!questions.length) {
+        wx.showToast({ title: '题库内容为空或格式不支持', icon: 'none' })
+        return
       }
+      this.setData({
+        quizResourceId: r.resourceId,
+        quizQuestions: questions.map((q, i) => ({
+          idx: i + 1,
+          stem: q.stem || q.title || q.question || '',
+          options: (q.options || []).map((o, j) => ({ key: j, text: o }))
+        }))
+      })
+    }).catch(() => {
+      wx.hideLoading()
+      wx.showToast({ title: '题库加载失败，请检查网络', icon: 'none' })
     })
   },
 

@@ -17,6 +17,7 @@ Page({
     weekLabel: '',      // 当前周大卡片标题：第 N 周（· 周主题）
     weekLessons: [],    // 当前周课次（含挂载资源）
     weekCommon: [],     // 当前周级共用资源（未绑定课次的历史数据）
+    weekUnassigned: [], // 未绑定课次且未绑定周次的资源（2026-12-13 方案A，独立分组展示）
     weekCount: 0,       // 全部排课总数入口
     loading: true
   },
@@ -70,6 +71,7 @@ Page({
         weekLabel: cur ? cur.label : '',
         weekLessons: weekLessons,
         weekCommon: weekCommon,
+        weekUnassigned: mount.unassigned || [],
         weekCount: mount.totalLessons,
         loading: false
       })

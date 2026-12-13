@@ -49,10 +49,10 @@ Page({
         title: status === 'enrolled' ? '已加入课程' : '已提交申请，教师确认后生效',
         icon: 'success'
       })
-    } catch (e) {
-      // request 层已 toast（课程码不存在 404 / 已选过 409 等）
-    } finally {
+      // 2026-12-13：仅成功返回；失败留在当前页让用户看到错误并重试（原 finally 无条件返回）
       setTimeout(() => wx.navigateBack(), 900)
+    } catch (e) {
+      // request 层已 toast（课程码不存在 404 / 已选过 409 等），不返回
     }
   },
 

@@ -343,6 +343,13 @@ const aiApi = {
   alerts: () => request.get('/v1/alerts')
 }
 
+/** 静态资源读取（2026-12-13 D08）：fileUrl 指向文件服务器（非 API 网关），
+ *  用 rawUrl 走统一 request 层以获得 401/错误口径一致（响应为裸文本/裸 JSON，request 原样透传） */
+const resourceApi = {
+  // silent：错误提示由各页面按业务口径给出，避免与 request 层重复 toast；401 跳登录仍生效
+  raw: (fullUrl) => request.get('', {}, { rawUrl: fullUrl, silent: true })
+}
+
 module.exports = {
   auth: authApi,
   course: courseApi,
@@ -352,6 +359,7 @@ module.exports = {
   experiment: experimentApi,
   classroom: classroomApi,
   message: messageApi,
+  resource: resourceApi,
 
   user: userApi,
   ai: aiApi
