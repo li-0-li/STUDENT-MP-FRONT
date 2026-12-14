@@ -427,7 +427,16 @@ Page({
     try {
       const st = await api.classroom.liveStage(this.data.sessionId)
       const data = (st && (st.data || st)) || null
-      if (!data || (!data.slide && !(data.strokes && data.strokes.length))) {
+      // 空态判断（2026-12-14 修复）：快照有两种形态——
+      //   ① 老形态 data.slide + data.strokes；
+      //   ② 当前 server 实际返回：name/page/totalPages/resourceId 在顶层，strokes 可能为空
+      //      （教师只翻了课件页、未画板书时 strokes=[]）。
+      // 旧判断只认 ①，导致「有课件名 + 零板书」被误判为「教师尚未展示内容」，
+      // 且下面的顶层映射在 return 之后永远执行不到（与注释自相矛盾）。
+      // 这里把顶层课件标识一并纳入非空判定，确保映射链路能跑到。
+      const hasSlide = !!(data && (data.slide || data.name || data.resourceId
+        || (data.strokes && data.strokes.length)))
+      if (!hasSlide) {
         this.ensureStage().slide = {}
         this.setData({ stageEmpty: true })
         this.redrawStage()
