@@ -1,0 +1,10 @@
+<!-- 教师端底栏：占位块在文档流内撑开高度，导航条自身 fixed 贴底 -->
+<view class="t-tabbar-holder"></view>
+<view class="t-tabbar">
+  <view wx:for="{{items}}" wx:key="key"
+        class="t-tabbar__item {{active === item.key ? 'is-active' : ''}}"
+        bindtap="onTap" data-url="{{item.url}}" data-key="{{item.key}}">
+    <view class="t-tabbar__dot"></view>
+    <text class="t-tabbar__text">{{item.text}}</text>
+  </view>
+</view>

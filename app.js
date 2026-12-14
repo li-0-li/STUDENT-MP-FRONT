@@ -1,4 +1,4 @@
-// 学生端 —— 小程序入口
+// 小程序入口（2026-12-14 双端合并：学生端主包 + teacher/ 分包共用本入口）
 const { getToken } = require('./utils/auth')
 const { BASE_URL } = require('./utils/config')
 
@@ -21,10 +21,9 @@ App({
       // 基础库版本过低时忽略
       console.warn('[app] 获取窗口信息失败，忽略:', e && e.message)
     }
-    // 未登录则跳登录页（走真实 POST /v1/auth/login，开发期辅助入口已移除）
-    if (!getToken()) {
-      wx.reLaunch({ url: '/pages/login/login' })
-    }
+    // 2026-12-14：这里不做自动分流。冷启动固定停在登录页（pages[0]），
+    // 由登录页 onLoad 清理上一次的教师端会话 —— 与学生端行为一致：
+    // 「重新进入小程序」必须重新登录，不会自动跳回上次那个端。
     // 2026-11-16 全局未读角标轮询：定时拉未读数刷新消息 tab 角标
     // （此前角标只在切到消息页时刷新，停留其他页时收到新消息不亮）
     this.startBadgePolling()

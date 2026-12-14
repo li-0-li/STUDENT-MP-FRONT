@@ -1,0 +1,1 @@
+"use strict";const e=require("../utils/request.js"),t="/mp/teacher/courses";exports.getCourseList=function(r){return e.request({url:t,method:"get",params:r})},exports.listSimpleCourses=function(){return e.request({url:t+"/simple",method:"get"})};

@@ -1,0 +1,1 @@
+"use strict";const e=require("../common/vendor.js"),a={reLaunch:a=>e.index.reLaunch({url:a}),switchTab:a=>e.index.reLaunch({url:a}),redirectTo:a=>e.index.redirectTo({url:a}),navigateTo:a=>e.index.navigateTo({url:a}),navigateBack:()=>e.index.navigateBack()};exports.tab=a;

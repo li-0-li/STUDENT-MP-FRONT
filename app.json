@@ -39,7 +39,7 @@
   ],
   "window": {
     "navigationBarBackgroundColor": "#0d9488",
-    "navigationBarTitleText": "学生端",
+    "navigationBarTitleText": "智能教学辅助平台",
     "navigationBarTextStyle": "white",
     "backgroundColor": "#f1f5f6"
   },
@@ -80,6 +80,53 @@
         "selectedIconPath": "assets/tabbar/profile-on.png"
       }
     ]
+  },
+  "subPackages": [
+    {
+      "root": "teacher",
+      "name": "teacher",
+      "pages": [
+        "pages/login",
+        "pages/register",
+        "pages/forgot-password",
+        "pages/index",
+        "pages/work/index",
+        "pages/mine/index",
+        "pages/mine/avatar/index",
+        "pages/mine/info/index",
+        "pages/mine/info/edit",
+        "pages/mine/pwd/index",
+        "pages/mine/setting/index",
+        "pages/mine/help/index",
+        "pages/mine/messages/index",
+        "pages/mine/support/index",
+        "pages/mine/about/index",
+        "pages/common/webview/index",
+        "pages/common/textview/index",
+        "pages/common/t-prepare",
+        "pages/common/t-grading",
+        "pages/common/t-homework-publish",
+        "pages/common/t-courses",
+        "pages/common/t-analytics",
+        "pages/common/t-template",
+        "pages/common/t-lab-review",
+        "pages/common/t-lab-publish",
+        "pages/common/t-lab-detail",
+        "pages/common/t-question-bank",
+        "pages/work/t-schedule",
+        "pages/work/t-attendance",
+        "pages/work/t-live",
+        "pages/work/t-ai-assistant",
+        "pages/work/t-ai-question",
+        "pages/work/t-roster"
+      ]
+    }
+  ],
+  "preloadRule": {
+    "pages/login/login": {
+      "network": "all",
+      "packages": ["teacher"]
+    }
   },
   "requiredBackgroundModes": ["audio"],
   "style": "v2",

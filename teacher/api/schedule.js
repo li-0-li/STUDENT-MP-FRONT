@@ -1,0 +1,1 @@
+"use strict";const e=require("../utils/request.js"),t="/mp/teacher/schedules",r="/mp/teacher/schedules/current-term";exports.getCurrentTerm=function(){return e.request({url:r,method:"get"})},exports.getScheduleList=function(r){return e.request({url:t,method:"get",params:r})};

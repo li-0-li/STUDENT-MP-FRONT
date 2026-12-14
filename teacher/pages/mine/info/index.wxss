@@ -1,0 +1,2 @@
+@import "../../../global.wxss";
+page{background-color:#fff}.edit-box{padding:48rpx 32rpx}.edit-btn{height:88rpx;line-height:88rpx;border-radius:16rpx;background:#0d9488;color:#fff;font-size:30rpx;font-weight:600}.edit-btn:after{border:none}.edit-btn:active{opacity:.85}

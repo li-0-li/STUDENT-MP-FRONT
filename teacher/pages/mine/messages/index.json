@@ -1,0 +1,6 @@
+{
+  "navigationBarTitleText": "消息",
+  "usingComponents": {
+    "t-tabbar": "/components/t-tabbar/index"
+  }
+}

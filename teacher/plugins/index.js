@@ -1,0 +1,1 @@
+"use strict";const o=require("./tab.js"),t=require("./auth.js"),e=require("./modal.js");exports.install=function(r){r.config.globalProperties.$tab=o.tab,r.config.globalProperties.$auth=t.auth,r.config.globalProperties.$modal=e.modal};
